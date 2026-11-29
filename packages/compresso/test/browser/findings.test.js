@@ -126,8 +126,8 @@ describe('correctness findings', () => {
     const pool = createPool({ size: 1 });
     try {
       const [main, worker] = [await settled(compress(source)), await settled(pool.compress(source))];
-      expect(main, 'COR-07 the main thread rejects it').toBeInstanceOf(Error);
-      expect(worker, 'COR-07 the pool rejects it as undecodable').toMatchObject({ kind: 'decode' });
+      expect(main, 'COR-07 the main thread rejects it as undecodable').toMatchObject({ kind: 'decode' });
+      expect(worker, 'COR-07 the pool rejects it as undecodable').toMatchObject({ kind: 'decode', message: main.message });
     } finally {
       pool.destroy();
     }

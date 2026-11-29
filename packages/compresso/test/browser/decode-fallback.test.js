@@ -2,7 +2,7 @@
  * The page's `<img>` fallback (src/platform.js): where `createImageBitmap`
  * rejects `imageOrientation: 'from-image'`, as engines too old to know it do,
  * the main thread decodes through `<img>`, which still applies EXIF
- * orientation. Its own file, because the fallback, once learned, holds for
+ * orientation, and a truncated file is still refused. Its own file, because the fallback, once learned, holds for
  * the rest of the page, and each test file gets a page of its own.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -27,6 +27,10 @@ describe("where createImageBitmap can't orient, the page decodes through <img>",
       await expectUpright(await compress(await fixture(file)));
     });
   }
+
+  it('still refuses a truncated JPEG, which <img> would draw half blank (COR-07)', async () => {
+    await expect(compress(await fixture('photo-truncated.jpg'))).rejects.toMatchObject({ kind: 'decode' });
+  });
 
   it('asks createImageBitmap once, then goes straight to <img>', () => {
     expect(optionCalls).toBe(1);

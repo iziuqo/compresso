@@ -1,5 +1,5 @@
 import { isHeicSource, sniffHeicMagic } from './heic.js';
-import { sniffFormat } from './probe.js';
+import { isTruncated, sniffFormat } from './probe.js';
 
 /**
  * Platform seam — the ONLY module that touches host I/O. The pipeline
@@ -52,9 +52,8 @@ const ELEMENT_FORMATS = [null, 'heic'];
  * Decode to an `ImageBitmap`, or on the page an `<img>` where bitmaps can't be
  * oriented. A worker has no `<img>`, so there an engine that rejects the
  * option gets a plain `createImageBitmap`, whose default is already
- * equivalent. A bitmap decode rejects a truncated file (COR-07), where `<img>`
- * draws what arrived and leaves the rest blank, so its error is final for
- * every other format.
+ * equivalent. For every other format a bitmap's decode error is final:
+ * `<img>` would draw a broken file half blank (COR-07).
  */
 async function loadBitmap(blob) {
   if (!isWorker && !bitmaps) return loadElement(blob);
@@ -93,6 +92,8 @@ async function shouldDecodeHeic(source) {
 export async function decode(source, decodeHeic) {
   const blob = typeof source === 'string' ? await (await fetch(source)).blob() : source;
   if (!(blob instanceof Blob)) throw new Error('Invalid source: expected a File, Blob or URL');
+  // Checked from the bytes on both paths: Firefox and Safari decode a cut-off file half blank (COR-07).
+  if (await isTruncated(blob)) throw Object.assign(new Error('Failed to decode image: the file is truncated'), { kind: 'decode' });
   let image;
   try {
     image = await loadBitmap(blob);

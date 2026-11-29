@@ -28,7 +28,7 @@ describe('the committed corpus through compress(), every engine', () => {
   });
 
   it('photo-truncated.jpg is refused, not drawn half blank (COR-07)', async () => {
-    await expect(compress(await fixture('photo-truncated.jpg'))).rejects.toBeInstanceOf(Error);
+    await expect(compress(await fixture('photo-truncated.jpg'))).rejects.toMatchObject({ kind: 'decode' });
   });
 });
 

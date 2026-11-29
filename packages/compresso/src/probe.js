@@ -63,6 +63,60 @@ export async function isAnimated(blob, format) {
 
 const bytes = async (blob, length) => new Uint8Array(await blob.slice(0, length).arrayBuffer());
 
+/**
+ * Whether a JPEG, PNG or WebP stops before its end, as a broken download does
+ * (COR-07). Firefox and Safari decode what arrived and leave the rest blank,
+ * so this reads the bytes instead of trusting the decoder. A complete file's
+ * end is found in its last 64 KB, so the common case costs a few small reads.
+ *   • JPEG: an EOI (FF D9) after the first SOS, searched back from the end,
+ *     so data after the EOI (a Motion Photo's video) still passes. Coded scan
+ *     data never holds FF D9, and an EXIF thumbnail's EOI comes before the SOS.
+ *   • PNG: an IEND chunk. • WebP: the size its RIFF header declares.
+ * Segments it can't walk are left to the decoder, never refused here.
+ */
+export async function isTruncated(blob) {
+  const head = await bytes(blob, 64);
+  const format = formatOf(head);
+  if (format === 'webp') return readUint32LE(head, 4) + 8 > blob.size;
+  if (format === 'png') return !(await foundAfter(blob, IEND, 8));
+  if (format !== 'jpeg') return false;
+  const scan = await startOfScan(blob);
+  return scan >= 0 && !(await foundAfter(blob, EOI, scan));
+}
+
+const EOI = [0xff, 0xd9];
+const IEND = [0x49, 0x45, 0x4e, 0x44];
+const TAIL_BYTES = 65536;
+
+/** Whether `needle` occurs at or after offset `from`, searched back from the end a chunk at a time. */
+async function foundAfter(blob, needle, from) {
+  for (let end = blob.size; end > from; end -= TAIL_BYTES) {
+    // Chunks overlap by one needle, so a match across their border is found.
+    const b = new Uint8Array(await blob.slice(Math.max(from, end - TAIL_BYTES - needle.length + 1), end).arrayBuffer());
+    for (let i = b.length - needle.length; i >= 0 && (i = b.lastIndexOf(needle[0], i)) >= 0; i--) {
+      if (needle.every((byte, j) => b[i + j] === byte)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * The offset of a JPEG's first SOS (FF DA), walking segment headers through
+ * 64 KB reads: `blob.size` when the file ends before one, -1 when the bytes
+ * there aren't a segment (fill bytes, or not a JPEG at all).
+ */
+async function startOfScan(blob) {
+  for (let offset = 2, base = 0, b = new Uint8Array(0); ; offset += 2 + readUint16BE(b, offset - base + 2)) {
+    if (offset + 4 > base + b.length) {
+      b = await bytes(blob.slice((base = offset)), TAIL_BYTES);
+      if (b.length < 4) return blob.size;
+    }
+    const marker = b[offset - base + 1];
+    if (b[offset - base] !== 0xff || marker === 0xff) return -1;
+    if (marker === 0xda) return offset;
+  }
+}
+
 // An ISOBMFF file (`ftyp`, as MP4 also is) is AVIF when an AVIF brand
 // appears in its ftyp box, else HEIC when a HEIF one does.
 function formatOf(b) {
