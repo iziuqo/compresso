@@ -1,23 +1,19 @@
 import { assertBrowserEnvironment } from './environment.js';
 import { sniffFormat } from './probe.js';
+import { blobOf, isWorker, urlPath } from './source.js';
 
 const HEIC_MIME = /^image\/hei[cf]$/;
 const HEIC_EXT = /\.(heic|heif)$/i;
 
 /**
- * Heuristic guess (no bytes read) for whether a source is HEIC/HEIF. Used only to
- * gate the expensive decode path. iPhone files frequently arrive with an empty
- * MIME type, so the extension is also checked; a typeless, nameless blob counts as
- * a candidate so it can still fall back to HEIC after native decoding has failed.
+ * Whether a source says it is HEIC/HEIF, by its MIME type or its file or URL
+ * extension, with no bytes read. iPhone files frequently arrive with an empty
+ * MIME type, so the name counts too. A Blob with neither says nothing, so it
+ * isn't matched: the pipeline reads its bytes instead (platform.js's `decode()`).
  */
 export function isHeicSource(source) {
-  if (source instanceof Blob) {
-    if (source.type && HEIC_MIME.test(source.type)) return true;
-    if (source.name && HEIC_EXT.test(source.name)) return true;
-    return !source.type && !source.name;
-  }
-  if (typeof source === 'string') return HEIC_EXT.test(source.split('?')[0]);
-  return false;
+  if (source instanceof Blob) return HEIC_MIME.test(source.type) || HEIC_EXT.test(source.name || '');
+  return typeof source === 'string' && HEIC_EXT.test(urlPath(source));
 }
 
 /**
@@ -35,7 +31,7 @@ async function heicTo(source, type) {
     // Names the real cause, a blocked or failed chunk load included, not only a missing package.
     throw new Error(`HEIC input needs the optional 'heic-to' package (npm i heic-to): ${cause}`, { cause });
   }
-  const blob = source instanceof Blob ? source : await (await fetch(source)).blob();
+  const blob = await blobOf(source);
   try {
     return await codec.heicTo({ blob, type });
   } catch (err) {
@@ -54,7 +50,7 @@ async function heicTo(source, type) {
 export async function decodeHeic(source) {
   // As compress() does: in Node the codec throws "Worker is not defined", and in Bun it never settles (PKG-12).
   assertBrowserEnvironment();
-  if (typeof document !== 'undefined') return heicTo(source, 'image/png');
+  if (!isWorker) return heicTo(source, 'image/png');
   // In a worker: heic-to's own PNG output draws on a `document` canvas.
   const image = await heicTo(source, 'bitmap');
   const canvas = new OffscreenCanvas(image.width, image.height);
@@ -73,13 +69,9 @@ export async function decodeHeic(source) {
 export const decodeHeicToBitmap = (source) => heicTo(source, 'bitmap');
 
 /**
- * Confirms a blob is actually HEIC/HEIF-shaped by its ISOBMFF `ftyp` box, rather
- * than trusting a MIME-type/filename heuristic alone. `isHeicSource()` above is
- * deliberately permissive for one case — an untyped, unnamed blob — so a typeless
- * iPhone file still falls back to HEIC decoding correctly; that same permissiveness
- * would let *any* untyped, unnamed blob reach the WASM decoder unconfirmed. This is
- * the confirmation gate for that one case — see platform.js's `decode()`, its sole
- * caller.
+ * Whether a blob's bytes are HEIC/HEIF, by its ISOBMFF `ftyp` brand: what sends
+ * an untyped source, whose label says nothing, to the decoder. See
+ * platform.js's `decode()`, its sole caller.
  */
 export async function sniffHeicMagic(blob) {
   return (await sniffFormat(blob)) === 'heic';

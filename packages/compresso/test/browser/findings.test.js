@@ -6,7 +6,8 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { compress } from '../../src/compress.js';
-import { getBestFormat, isFormatSupported, __resetCapabilities, __setCapabilities } from '../../src/index.js';
+import { getBestFormat, isFormatSupported } from '../../src/index.js';
+import * as platform from '../../src/platform.js';
 import { createPool } from '../../src/pool.js';
 import { fixture, generatedImage, fileFrom } from './support/fixtures.js';
 import { expectHonestResult } from './support/honest.js';
@@ -58,7 +59,16 @@ function bmp(size = 64) {
   return new File([buffer], 'photo.bmp', { type: 'image/bmp' });
 }
 
-afterEach(() => __resetCapabilities());
+/**
+ * The capability hooks are internal: src/platform.js has them and no entry
+ * exports them. The dist project runs this file against the shipped bundle,
+ * so there they are missing, and the tests that force or re-run the encoder
+ * probe run against src/ only (the `browser` project).
+ */
+const { __setCapabilities: setCapabilities, __resetCapabilities: resetCapabilities = () => {} } = platform;
+const hasCapabilityHooks = typeof setCapabilities === 'function';
+
+afterEach(() => resetCapabilities());
 
 describe('correctness findings', () => {
   itTracked('COR-01/webp-past-16383', 'WebP output taller than 16,383 px reports the size it really has', async () => {
@@ -214,21 +224,21 @@ describe('correctness findings', () => {
     }
   });
 
-  describe('the JPEG fallback cap (no WebP or AVIF encoder)', () => {
+  describe.runIf(hasCapabilityHooks)('the JPEG fallback cap (no WebP or AVIF encoder)', () => {
     it('still caps an ordinary 4000 × 3000 photo at 2048 × 1536', async () => {
-      __setCapabilities({ avif: false, webp: false });
+      setCapabilities({ avif: false, webp: false });
       const result = await compress(await generatedImage(4000, 3000));
       expect([result.width, result.height]).toEqual([2048, 1536]);
     });
 
     itTracked('COR-18/long-screenshot', 'keeps an 800 × 20000 screenshot 720 px wide', async () => {
-      __setCapabilities({ avif: false, webp: false });
+      setCapabilities({ avif: false, webp: false });
       const result = await compress(await generatedImage(800, 20000));
       expect([result.width, result.height], 'COR-18 size').toEqual([720, 18000]);
     }, 60000);
 
     it('never lifts the long edge past 23040, so a 600 × 24000 strip comes back 576 × 23040', async () => {
-      __setCapabilities({ avif: false, webp: false });
+      setCapabilities({ avif: false, webp: false });
       const result = await compress(await generatedImage(600, 24000));
       expect([result.width, result.height]).toEqual([576, 23040]);
     }, 60000);
@@ -249,54 +259,57 @@ describe('compatibility findings', () => {
       return (await real(low)) && (await real(high)) && low.size < high.size;
     };
     const expected = { avif: await encodes('avif'), webp: await encodes('webp') };
-    __resetCapabilities();
+    resetCapabilities();
     expect({ avif: isFormatSupported('avif'), webp: isFormatSupported('webp') }).toEqual(expected);
   });
 
   // Engines with a real lossy WebP encoder keep it. WebKit's answer is the test above's.
   it.runIf(['chromium', 'firefox'].includes(server.browser))('keeps WebP in Chromium and Firefox (CMP-16)', () => {
-    __resetCapabilities();
+    resetCapabilities();
     expect(getBestFormat()).toBe('webp');
   });
 
-  it('proves once per session, in under 20 ms', () => {
-    const proto = HTMLCanvasElement.prototype;
-    const { toDataURL } = proto;
-    let encodes = 0;
-    proto.toDataURL = function (...args) { encodes++; return toDataURL.apply(this, args); };
-    try {
-      __resetCapabilities();
-      const started = performance.now();
-      getBestFormat();
-      const ms = performance.now() - started;
-      const first = encodes;
-      getBestFormat();
-      isFormatSupported('webp');
-      expect(first, 'two qualities for each of AVIF and WebP').toBe(4);
-      expect(encodes, 'no encode after the first answer').toBe(first);
-      expect(ms).toBeLessThan(20);
-    } finally {
-      proto.toDataURL = toDataURL;
-    }
-  });
+  // Each re-runs the probe, which only the hooks can make forget its answer.
+  describe.runIf(hasCapabilityHooks)('the probe, run again', () => {
+    it('proves once per session, in under 20 ms', () => {
+      const proto = HTMLCanvasElement.prototype;
+      const { toDataURL } = proto;
+      let encodes = 0;
+      proto.toDataURL = function (...args) { encodes++; return toDataURL.apply(this, args); };
+      try {
+        resetCapabilities();
+        const started = performance.now();
+        getBestFormat();
+        const ms = performance.now() - started;
+        const first = encodes;
+        getBestFormat();
+        isFormatSupported('webp');
+        expect(first, 'two qualities for each of AVIF and WebP').toBe(4);
+        expect(encodes, 'no encode after the first answer').toBe(first);
+        expect(ms).toBeLessThan(20);
+      } finally {
+        proto.toDataURL = toDataURL;
+      }
+    });
 
-  itTracked('CMP-16/fake-avif-label', 'an encoder that only labels its output AVIF is not believed', async () => {
-    const png = await new Promise((resolve) => Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).toBlob(resolve, 'image/png'));
-    const proto = HTMLCanvasElement.prototype;
-    const { toDataURL, toBlob } = proto;
-    proto.toDataURL = function (type, ...rest) {
-      return type === 'image/avif' ? toDataURL.call(this, 'image/png', ...rest).replace('image/png', 'image/avif') : toDataURL.call(this, type, ...rest);
-    };
-    proto.toBlob = function (callback, type, ...rest) {
-      if (type !== 'image/avif') return toBlob.call(this, callback, type, ...rest);
-      setTimeout(() => callback(new Blob([png], { type: 'image/avif' })));
-    };
-    try {
-      __resetCapabilities();
-      expect(getBestFormat(), 'CMP-16 a mislabelled encoder').not.toBe('avif');
-    } finally {
-      Object.assign(proto, { toDataURL, toBlob });
-    }
+    itTracked('CMP-16/fake-avif-label', 'an encoder that only labels its output AVIF is not believed', async () => {
+      const png = await new Promise((resolve) => Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).toBlob(resolve, 'image/png'));
+      const proto = HTMLCanvasElement.prototype;
+      const { toDataURL, toBlob } = proto;
+      proto.toDataURL = function (type, ...rest) {
+        return type === 'image/avif' ? toDataURL.call(this, 'image/png', ...rest).replace('image/png', 'image/avif') : toDataURL.call(this, type, ...rest);
+      };
+      proto.toBlob = function (callback, type, ...rest) {
+        if (type !== 'image/avif') return toBlob.call(this, callback, type, ...rest);
+        setTimeout(() => callback(new Blob([png], { type: 'image/avif' })));
+      };
+      try {
+        resetCapabilities();
+        expect(getBestFormat(), 'CMP-16 a mislabelled encoder').not.toBe('avif');
+      } finally {
+        Object.assign(proto, { toDataURL, toBlob });
+      }
+    });
   });
 
   itTracked('CMP-17/decoded-smaller', 'a photo the browser decodes smaller still reports its real original size', async () => {

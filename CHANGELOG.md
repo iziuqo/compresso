@@ -6,6 +6,31 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ## [Unreleased]
 
+### Fixed
+- **`formatBytes()` reads right for every number.** It used to print
+  `undefined` past GB, `NaN` for a negative or a fraction of a byte, and
+  `1024.0 KB` just under a megabyte. It now goes up to TB, keeps a negative's
+  sign (`-1.5 KB`), rounds to whole bytes, moves up a unit rather than show
+  1,024 of one (`1.0 MB`), and gives `0 B` for anything that isn't a finite
+  number. Its base is documented: 1024, so `KB` means 1,024 bytes, as before.
+- **A URL with a query string or a hash is read by its path.**
+  `detectFormat('photo.jpg?w=200#x')` is `'jpeg'`, and `isHeicSource()` no
+  longer counts `.heic` in a query or hash as the file's extension.
+
+### Changed
+- **`isHeicSource()` no longer matches every untyped Blob.** A Blob with
+  neither a type nor a name now gives `false`, since nothing about it says
+  HEIC. `compress()` still decodes HEIC that arrives untyped, and now also
+  when its name doesn't say HEIC either, as Windows and Android can hand it
+  over: when native decoding fails, an untyped source's bytes are checked for
+  a HEIC `ftyp` brand.
+- **`__setCapabilities` and `__resetCapabilities` are gone from the main
+  entry.** They were internal hooks for the pool's worker and the tests,
+  never public API: no typings or docs named them. Both now live only inside
+  the library.
+- One home each for the worker check, the cancellation error and fetching a
+  URL source, so the main entry, the pool and the worker are a little smaller.
+
 ## [1.1.0-beta.2] — 2026-11-15
 
 Beta on the `next` tag (`npm i compresso.js@next`); `latest` stays 1.0.3.

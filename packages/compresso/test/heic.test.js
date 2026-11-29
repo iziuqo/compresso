@@ -45,11 +45,17 @@ describe('sniffHeicMagic', () => {
   });
 });
 
-describe('isHeicSource — unchanged, still deliberately permissive for untyped/unnamed blobs', () => {
-  it('treats an untyped, unnamed blob as a HEIC candidate (unchanged from before this fix)', () => {
-    // Confirms the fix lives at the decode()/sniffHeicMagic layer, not here — this
-    // function's contract (cheap, synchronous, no bytes read) is unchanged.
-    expect(isHeicSource(new Blob([new Uint8Array([1, 2, 3])]))).toBe(true);
+describe('isHeicSource — what a source says of itself, no bytes read', () => {
+  it('does not match an untyped, unnamed blob: its bytes decide, in decode()', () => {
+    expect(isHeicSource(new Blob([new Uint8Array([1, 2, 3])]))).toBe(false);
+    expect(isHeicSource(new Blob([ftypBox('heic')]))).toBe(false);
+  });
+
+  it('matches by type or name, whatever the other says', () => {
+    expect(isHeicSource(new File([], 'photo', { type: 'image/heif' }))).toBe(true);
+    expect(isHeicSource(new File([], 'IMG_0001.heic', { type: '' }))).toBe(true);
+    expect(isHeicSource(new File([], 'IMG_0001.heic', { type: 'application/octet-stream' }))).toBe(true);
+    expect(isHeicSource(new File([], 'image', { type: '' }))).toBe(false);
   });
 });
 
