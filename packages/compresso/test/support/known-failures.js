@@ -94,11 +94,8 @@ export const KNOWN_FAILURES = {
   // The pool can't find its worker file, so it compresses on the main thread.
   'bundler/rollup': { findings: ['PKG-02'], where: ['chromium'], failsWith: matrixRow(row(...POOL_ON_MAIN_THREAD, 'ok')) },
   'bundler/esbuild-esm': { findings: ['PKG-02', 'PKG-07'], where: ['chromium'], failsWith: matrixRow(row(...POOL_ON_MAIN_THREAD, TYPES_LAST)) },
-  // Importing the pool resolves a URL against `import.meta.url`, which an IIFE lacks.
-  'bundler/esbuild-iife': {
-    findings: ['PKG-03', 'PKG-07'], where: ['chromium'],
-    failsWith: matrixRow(row('ok', /Failed to construct 'URL'/, NOT_RUN, NOT_RUN, NOT_RUN, NOT_RUN, TYPES_LAST)),
-  },
+  // An IIFE has no `import.meta.url` to find the worker by, so the pool runs on the main thread.
+  'bundler/esbuild-iife': { findings: ['PKG-02', 'PKG-07'], where: ['chromium'], failsWith: matrixRow(row(...POOL_ON_MAIN_THREAD, TYPES_LAST)) },
 
   // test/lab: the device lab page's checks (lab/checks.mjs). iPhone Safari:
   // iOS 26's canvas labels bytes that aren't AVIF as image/avif and ignores

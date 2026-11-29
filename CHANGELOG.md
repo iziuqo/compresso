@@ -6,6 +6,14 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ## [Unreleased]
 
+### Fixed
+- **Importing `compresso.js/pool` does nothing until you create a pool.** The
+  worker's URL used to be resolved as the module loaded, against
+  `import.meta.url`, so a bundle without it (an esbuild IIFE) crashed the page
+  on load. It is now resolved inside `createPool()`; where it can't be, the
+  pool runs on the main thread with `reason: 'worker-blocked'`, and passing
+  `workerUrl` gives it real workers.
+
 ## [1.1.0-beta.2] — 2026-11-15
 
 Beta on the `next` tag (`npm i compresso.js@next`); `latest` stays 1.0.3.
