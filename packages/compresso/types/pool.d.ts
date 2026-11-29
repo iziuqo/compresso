@@ -107,11 +107,12 @@ export interface Pool {
 export function isPoolSupported(): boolean;
 
 /**
- * A memory-aware default worker count: cores, capped at 8, and further
- * capped on detected low-memory devices where `navigator.deviceMemory` is
- * available (Chromium-family only; elsewhere the core-based cap is the
- * documented, known-imperfect default). Override with `createPool({ size })`
- * on hardware you know better than this heuristic can.
+ * A memory-aware default worker count: cores, capped at 8; at most 4 where
+ * `navigator.deviceMemory` reports 4 GB or less (Chromium-family only); and
+ * at most 2 on a touch-first device that doesn't report its memory (iOS
+ * Safari, Firefox on Android), found from its touch points and coarse
+ * pointer, never its user agent. Override with `createPool({ size })` on
+ * hardware you know better than this heuristic can.
  */
 export function defaultPoolSize(): number;
 
