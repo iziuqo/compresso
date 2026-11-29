@@ -6,6 +6,15 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ## [Unreleased]
 
+### Fixed
+- **The built files parse in the oldest browsers the README lists.** The pool
+  used `??=` (Chrome 85+) and the video planner `.at()` (Chrome 92+, Safari
+  15.4+), both below the documented floor; they are now plain checks with the
+  same behaviour. Reading a file's first bytes no longer needs
+  `Blob.arrayBuffer`, which Safari added only in 14: where it is missing, the
+  bytes are read through `Response`. CI now parses every file in `dist/` as
+  ES2020, so newer syntax fails the build instead of a page in an old browser.
+
 ## [1.1.0-beta.2] — 2026-11-15
 
 Beta on the `next` tag (`npm i compresso.js@next`); `latest` stays 1.0.3.

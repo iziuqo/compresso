@@ -102,7 +102,7 @@ export function fitVideo(source, recipe, overshoot = 1) {
   const rungs = [shortEdge, ...LADDER.filter((rung) => rung < shortEdge)];
   const clean = (size) => video / (size.width * size.height * targetFps) >= MIN_BITS_PER_PIXEL * cost;
   const sizes = rungs.map((rung) => scaled(full, Infinity, rung));
-  const size = sizes.find(clean) ?? sizes.at(-1);
+  const size = sizes.find(clean) ?? sizes[sizes.length - 1]; // not `.at()`: Chrome 92+
   return settings(size, targetFps, video, audio, bytesAt(video, audio));
 }
 
