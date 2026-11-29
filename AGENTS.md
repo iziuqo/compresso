@@ -33,6 +33,11 @@ without Firefox or WebKit can leave those to CI.
 
 - One branch and one pull request per change. It merges once the `ci-ok`
   check passes; `main` is protected, so nobody pushes to it directly.
+- Ethan's Claude project (GitHub `ethanhartmann`) has the final say: other
+  accounts and tools work on branches and PRs only and never push to `main`;
+  it reviews their PRs and accepts, changes or rejects them. `CODEOWNERS`
+  asks for that review on every PR. Shared progress is logged in the private
+  repo's `_docs/handoff/STATUS.md`.
 - A new CI job goes in `ci-ok`'s `needs` list, or `ci-ok` fails and names it.
 - Add types for new API (`packages/compresso/types`), keep README snippets
   compiling (`npm run test:types`) and note the change under `[Unreleased]`
