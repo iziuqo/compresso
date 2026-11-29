@@ -2,6 +2,8 @@
 
 Thank you for considering a contribution to Compresso! This project exists to make image uploads easier for everyone — especially users who shouldn't have to think about file formats and compression.
 
+Using an AI coding agent? Point it at [AGENTS.md](AGENTS.md).
+
 ## Getting Started
 
 1. Fork and clone the repository

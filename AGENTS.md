@@ -1,0 +1,55 @@
+# Agent notes: compresso.js
+
+Read this first, whatever tool you are (Claude Code, Codex, Cursor, Copilot).
+`CLAUDE.md` points here so there is one copy. Humans: the same steps are in
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+## What this repo is
+
+The open-source (MIT) library `compresso.js` in `packages/compresso`, plus
+`examples/`, `benchmark/` and `rfcs/`. The apps built on it (iPhone, Android,
+website, web app) live in a separate private repository and take the library
+from npm, so nothing here may depend on them.
+
+Everything runs on any Linux machine or GitHub Actions. No setup beyond Node 20
+or 22 and, for browser tests, Playwright's browsers.
+
+## Set up and check
+
+```bash
+npm ci
+npm run build:lib
+npm run test:lib          # unit tests, plain Node
+npm run test:lib:browser  # needs: (cd packages/compresso && npx playwright install chromium firefox webkit)
+npm run test:types
+npm run size:lib
+```
+
+Run the part you touched; CI runs everything (Chromium, Firefox, WebKit, an
+iPhone simulator, seven bundlers) on each pull request. A cloud sandbox
+without Firefox or WebKit can leave those to CI.
+
+## How changes land
+
+- One branch and one pull request per change. It merges once the `ci-ok`
+  check passes; `main` is protected, so nobody pushes to it directly.
+- A new CI job goes in `ci-ok`'s `needs` list, or `ci-ok` fails and names it.
+- Add types for new API (`packages/compresso/types`), keep README snippets
+  compiling (`npm run test:types`) and note the change under `[Unreleased]`
+  in [CHANGELOG.md](CHANGELOG.md).
+- Releases: follow the header of
+  [`.github/workflows/release.yml`](.github/workflows/release.yml). A `vX.Y.Z`
+  tag stages the version on npm through trusted publishing (no npm token
+  anywhere); an npm maintainer approves it with 2FA before it goes live.
+- The device lab page deploys to GitHub Pages from `lab-pages.yml`.
+
+## House rules
+
+- Lean, clear, DRY, well documented, and fast: the library runs on every
+  upload, so bundle size has a budget (`size:lib`) and the main thread must
+  never block.
+- Widest support: old Safari, Android WebView, every bundler, ESM, CJS and UMD.
+- Names say exactly what things are (`jpeg`, not `jpg`).
+- Keep README, FAQ and docs answers accurate and quotable: search engines and
+  AI answers read them.
+- Never add code from the private apps (including Plus) here.
