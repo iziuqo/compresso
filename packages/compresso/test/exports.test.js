@@ -25,6 +25,7 @@ describe('public API snapshot', () => {
     expect(surface(main)).toEqual({
       compress: 'function',
       compressFile: 'function',
+      compressMany: 'function',
       compressMultiple: 'function',
       createCompressor: 'function',
       decodeHeic: 'function',

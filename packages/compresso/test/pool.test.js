@@ -168,10 +168,50 @@ describe('createPool() — fallback path (no Worker/OffscreenCanvas support)', (
     ]);
   });
 
-  it('compressMany() rejects for a non-array argument, without touching compress()', async () => {
+  it('compressMany() rejects for an argument that is not a list of files, without touching compress()', async () => {
     const pool = createPool();
-    await expect(pool.compressMany('nope')).rejects.toThrow(TypeError);
+    for (const notFiles of ['nope', 42, {}, null, undefined]) {
+      await expect(pool.compressMany(notFiles)).rejects.toThrow(TypeError);
+    }
     expect(mockCompressOne).not.toHaveBeenCalled();
+  });
+
+  it('compressMany() takes a FileList, or any other iterable or array-like', async () => {
+    mockCompressOne.mockImplementation(async (file) => `ok:${file}`);
+    const pool = createPool();
+    // A FileList is array-like and iterable; Node has none, so stand in for both shapes.
+    const fileListLike = { 0: 'a', 1: 'b', length: 2 };
+    for (const files of [fileListLike, new Set(['a', 'b']), ['a', 'b'].values()]) {
+      await expect(pool.compressMany(files)).resolves.toEqual([
+        { status: 'fulfilled', value: 'ok:a' },
+        { status: 'fulfilled', value: 'ok:b' },
+      ]);
+    }
+  });
+
+  it('compress() after destroy() rejects at once with kind destroyed, without compressing', async () => {
+    const pool = createPool();
+    pool.destroy();
+    await expect(pool.compress('a')).rejects.toMatchObject({ kind: 'destroyed' });
+    await expect(pool.compressMany(['a'])).resolves.toEqual([
+      { status: 'rejected', reason: expect.objectContaining({ kind: 'destroyed' }) },
+    ]);
+    expect(mockCompressOne).not.toHaveBeenCalled();
+  });
+
+  it('destroy() cancels jobs still waiting their turn; the running one finishes', async () => {
+    let finish;
+    mockCompressOne.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    const pool = createPool();
+    const running = pool.compress('a');
+    const waiting = pool.compress('b');
+    await vi.waitFor(() => expect(mockCompressOne).toHaveBeenCalledTimes(1));
+
+    pool.destroy();
+    finish('ok:a');
+    await expect(running).resolves.toBe('ok:a');
+    await expect(waiting).rejects.toMatchObject({ kind: 'aborted' });
+    expect(mockCompressOne).toHaveBeenCalledTimes(1);
   });
 
   it('cancel()/destroy()/stats() are safe no-ops with the zeroed shape', () => {
@@ -780,6 +820,55 @@ describe('destroy()', () => {
   });
 });
 
+describe('destroy() for good', () => {
+  beforeEach(() => {
+    vi.stubGlobal('Worker', MockWorker);
+    vi.stubGlobal('OffscreenCanvas', class {});
+  });
+
+  /** Settled, or still pending once every queued microtask and timer has run. */
+  const settledOrPending = (promise) =>
+    Promise.race([promise.then(() => 'fulfilled', () => 'rejected'), new Promise((resolve) => setTimeout(resolve, 20, 'pending'))]);
+
+  it('compress() after destroy() rejects at once with kind destroyed, without waiting for caps', async () => {
+    const pool = createPool({ size: 1 });
+    pool.destroy();
+    await expect(pool.compress(new Blob(['1']))).rejects.toMatchObject({ kind: 'destroyed', message: 'Pool was destroyed' });
+    expect(mockEnsureCapabilities).not.toHaveBeenCalled();
+    expect(MockWorker.instances[0].posted).toHaveLength(0);
+  });
+
+  it('a React StrictMode double mount (create, destroy, create) leaves no pending promise', async () => {
+    // The first mount's job is still waiting for caps when its effect is
+    // cleaned up: it used to queue into the dead pool and never settle.
+    let capsArrive;
+    mockEnsureCapabilities.mockReturnValueOnce(new Promise((resolve) => (capsArrive = resolve)));
+    const first = createPool({ size: 1 });
+    const firstJob = first.compress(new Blob(['1']));
+    first.destroy();
+
+    const second = createPool({ size: 1 });
+    const secondJob = second.compress(new Blob(['2']));
+    capsArrive({ avif: false, webp: false });
+
+    await expect(firstJob).rejects.toMatchObject({ kind: 'aborted' });
+    const worker = MockWorker.instances[1];
+    await vi.waitFor(() => expect(worker.posted).toHaveLength(1));
+    worker.respond({ type: 'done', id: worker.posted[0].id, result: doneResult() });
+    expect(await settledOrPending(secondJob)).toBe('fulfilled');
+    expect(MockWorker.instances[0].posted).toHaveLength(0); // the destroyed pool never ran it
+    expect(MockWorker.instances[0].terminated).toBe(true);
+  });
+
+  it('a whole batch on a destroyed pool settles, one outcome per file', async () => {
+    const pool = createPool({ size: 1 });
+    const batch = pool.compressMany([new Blob(['1']), new Blob(['2'])]);
+    pool.destroy();
+    expect(await settledOrPending(batch)).toBe('fulfilled');
+    expect((await batch).map((r) => r.status)).toEqual(['rejected', 'rejected']);
+  });
+});
+
 describe('compressMany() — worker pool path', () => {
   beforeEach(() => {
     vi.stubGlobal('Worker', MockWorker);
@@ -805,7 +894,15 @@ describe('compressMany() — worker pool path', () => {
     expect(result[1].reason).toMatchObject({ kind: 'decode' });
   });
 
-  it('rejects for a non-array argument, without spawning any dispatch', async () => {
+  it('runs a FileList-like batch in parallel', async () => {
+    const pool = createPool({ size: 2 });
+    const resultPromise = pool.compressMany({ 0: new Blob(['a']), 1: new Blob(['b']), length: 2 });
+    await vi.waitFor(() => MockWorker.instances.forEach((worker) => expect(worker.posted).toHaveLength(1)));
+    for (const worker of MockWorker.instances) worker.respond({ type: 'done', id: worker.posted[0].id, result: doneResult() });
+    expect((await resultPromise).map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']);
+  });
+
+  it('rejects for an argument that is not a list of files, without spawning any dispatch', async () => {
     const pool = createPool({ size: 1 });
     await expect(pool.compressMany(42)).rejects.toThrow(TypeError);
     expect(MockWorker.instances[0].posted).toHaveLength(0);
