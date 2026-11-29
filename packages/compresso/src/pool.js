@@ -33,7 +33,6 @@ const PIXELS_PER_BYTE = 6;
 const MAX_TIMER_MS = 2 ** 31 - 1;
 /** Replacements for workers that crash one after another, before the pool gives up on workers. */
 const MAX_CRASH_REPLACEMENTS = 2;
-const DEFAULT_WORKER_URL = new URL('./worker.js', import.meta.url);
 const PARAM_KEYS = ['quality', 'format', 'maxWidth', 'maxHeight', 'maxSizeMB', 'maxInputPixels', 'backgroundColor'];
 
 export function isPoolSupported() {
@@ -57,21 +56,20 @@ export function defaultPoolSize() {
 
 // `heicToUrl` is still accepted and does nothing: workers no longer load the codec.
 export function createPool({ size, workerUrl, maxQueueLength = Infinity, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
-  const pool = (reason) => createWorkerPool(
-    reason ? 0 : size ?? defaultPoolSize(),
-    workerUrl ?? DEFAULT_WORKER_URL,
-    maxQueueLength,
-    timeoutMs,
-    reason
-  );
-  if (!isPoolSupported()) return pool('workers-unsupported');
+  const pool = (reason, url) => createWorkerPool(reason ? 0 : size ?? defaultPoolSize(), url, maxQueueLength, timeoutMs, reason);
+  if (!isPoolSupported()) return pool('workers-unsupported', null);
   try {
-    return pool(null);
+    // Resolved here, never at import (PKG-03): a bundle without
+    // `import.meta.url` (an esbuild IIFE) makes this throw, and importing the
+    // pool must still work there, in Node, Bun and Deno. Keep the literal
+    // `new URL('./worker.js', import.meta.url)`: bundlers find the worker by it.
+    return pool(null, workerUrl ?? new URL('./worker.js', import.meta.url));
   } catch {
     // Most likely a CSP blocking worker construction (see README's "Batch &
-    // Workers" section) — a restricted host still gets correct, serial
-    // behavior instead of an uncaught throw.
-    return pool('worker-blocked');
+    // Workers" section), or no `import.meta.url` to find the worker by — a
+    // restricted host still gets correct, serial behavior instead of an
+    // uncaught throw.
+    return pool('worker-blocked', null);
   }
 }
 
