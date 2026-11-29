@@ -57,20 +57,10 @@ const TYPES_LAST = /The condition "types" here will never be used/;
 /** Case key → the findings it exposes, where they reproduce, and (optionally) how. */
 export const KNOWN_FAILURES = {
   // One case per finding, from test/browser/findings.test.js and the unit tests.
-  'COR-03/format': {
-    findings: ['COR-03'], where: BROWSERS,
-    // compress() reads `format.toLowerCase()` without a default.
-    failsWith: (error) => error instanceof TypeError && /toLowerCase/.test(error.message),
-  },
-  'COR-03/backgroundColor': { findings: ['COR-03'], where: BROWSERS },
-  'COR-03/maxInputPixels': { findings: ['COR-03'], where: BROWSERS },
   // A kept source keeps its EXIF, GPS included.
   'COR-04/photo-gps-compact.jpg': { findings: ['COR-04'], where: BROWSERS },
   'COR-04/photo-gps.webp': { findings: ['COR-04'], where: BROWSERS },
   'COR-07/truncated-main-thread': { findings: ['COR-07'], where: BROWSERS },
-  'COR-08/pool-abort-name': { findings: ['COR-08'], where: BROWSERS },
-  'COR-08/decode-error-kind': { findings: ['COR-08'], where: BROWSERS },
-  'COR-10/after-destroy': { findings: ['COR-10'], where: BROWSERS },
   'COR-15/signal-type': { findings: ['COR-15'], where: BROWSERS },
   'COR-15/formatBytes': { findings: ['COR-15'], where: ['node'] },
   'CMP-17/decoded-smaller': { findings: ['CMP-17'], where: BROWSERS },

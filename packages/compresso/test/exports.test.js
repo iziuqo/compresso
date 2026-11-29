@@ -23,8 +23,10 @@ const surface = (entry) => Object.fromEntries(
 describe('public API snapshot', () => {
   it("'compresso.js'", () => {
     expect(surface(main)).toEqual({
+      CompressoError: 'function',
       compress: 'function',
       compressFile: 'function',
+      compressMany: 'function',
       compressMultiple: 'function',
       createCompressor: 'function',
       decodeHeic: 'function',
@@ -37,7 +39,7 @@ describe('public API snapshot', () => {
   });
 
   it("'compresso.js/pool'", () => {
-    expect(surface(pool)).toEqual({ createPool: 'function', defaultPoolSize: 'function', isPoolSupported: 'function' });
+    expect(surface(pool)).toEqual({ CompressoError: 'function', createPool: 'function', defaultPoolSize: 'function', isPoolSupported: 'function' });
   });
 
   it("'compresso.js/plan'", () => {

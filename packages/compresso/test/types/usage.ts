@@ -5,8 +5,10 @@
  * to catch drift between the README and the declarations.
  */
 import {
+  CompressoError,
   compress,
   compressFile,
+  compressMany,
   compressMultiple,
   createCompressor,
   decodeHeic,
@@ -17,7 +19,8 @@ import {
   isHeicSource,
 } from 'compresso.js';
 
-import { createPool, defaultPoolSize, isPoolSupported } from 'compresso.js/pool';
+import { CompressoError as PoolCompressoError, createPool, defaultPoolSize, isPoolSupported } from 'compresso.js/pool';
+import type { ErrorCode } from 'compresso.js';
 
 import type {
   CompressOptions,
@@ -127,9 +130,34 @@ async function compressManyFiles(): Promise<CompressResult[]> {
   });
 }
 
+async function compressManyOnTheMainThread(list: FileList): Promise<void> {
+  const results: CompressManyResult[] = await compressMany(list, { quality: 0.8 }, (event) => {
+    console.log(event.fileIndex, event.overallProgress);
+  });
+  const kinds: (ErrorKind | undefined)[] = results.map((r) => (r.status === 'rejected' ? r.reason.kind : undefined));
+  const destroyed: ErrorKind = 'destroyed';
+  console.log(kinds, destroyed, await compressMany(new Set([file])));
+}
+
+async function errorsWithCodes(source: File): Promise<void> {
+  try {
+    await compress(source);
+  } catch (error) {
+    if (error instanceof CompressoError || error instanceof PoolCompressoError) {
+      const code: ErrorCode = error.code;
+      const kind: ErrorKind = error.kind;
+      console.error(code, kind, error.message, error.cause);
+    } else if (error instanceof Error && error.name === 'AbortError') {
+      console.log('cancelled');
+    }
+  }
+  const destroyed: ErrorCode = 'destroyed';
+  console.log(destroyed);
+}
+
 function reusableCompressor(): void {
   const compressor = createCompressor({ quality: 0.8, format: 'avif' });
-  console.log(compressor.compressMultiple([file]));
+  console.log(compressor.compressMultiple([file]), compressor.compressMany([file]));
   void compressor.compress(file);
 }
 
@@ -191,6 +219,8 @@ async function batchAndWorkers(): Promise<File[]> {
   console.log(settled);
 
   void (await pool.compress(file, { quality: 0.5 }));
+  const input = document.createElement('input');
+  void (await pool.compressMany(input.files!, { signal: new AbortController().signal }));
   pool.cancel('job-id');
 
   const statistics: PoolStats = pool.stats();
@@ -204,6 +234,7 @@ async function batchAndWorkers(): Promise<File[]> {
 void compressOne();
 void acceptedSources();
 void compressManyFiles();
+void compressManyOnTheMainThread(document.createElement('input').files!);
 void reusableCompressor();
 void helpers();
 void poolSetup();

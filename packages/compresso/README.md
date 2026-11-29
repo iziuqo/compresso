@@ -134,7 +134,10 @@ except in Safari, which decodes it itself.
 | `maxSizeMB` | `number` | source size² | Target file size in MB: quality is lowered, then the size steps down; the result's `missedTarget` says when it's out of reach |
 | `maxInputPixels` | `number` | `100_000_000` | Max decodable input resolution (width × height). Guards against a crafted file declaring an enormous resolution from a tiny file. `Infinity` to disable |
 | `onProgress` | `function` | — | Progress callback |
+| `backgroundColor` | `string` | `'#ffffff'` | CSS color behind transparent pixels in JPEG output |
 | `signal` | `AbortSignal` | — | Cancel compression |
+
+`undefined` or `null` for any option means its default, on the main thread and in the pool alike. A value that would break the output, such as `maxWidth: 0` or `quality: 'high'`, rejects with a `TypeError` naming the option, the value and what it accepts, with `code: 'invalid-option'` ([RFC 0002](https://github.com/iziuqo/compresso/blob/main/rfcs/0002-one-place-that-reads-options.md)).
 
 ¹ Original resolution is kept by default. The one exception: when neither `maxWidth` nor `maxHeight` is set **and** the browser can't encode WebP/AVIF (auto-format falls back to JPEG — e.g. Safari), output is capped to a **2048px long edge**, because a full-resolution JPEG re-encode could otherwise grow larger than the original. The cap never takes the short edge below 720px for shapes up to 32:1, so a long screenshot or a panorama stays readable. Browsers with a modern format keep the original dimensions. Set either axis to constrain it yourself, or pass `maxWidth: Infinity` to never cap. In every case output stays inside what can really be made: each format's edge limit (WebP holds 16,383px, and every format stays within 32,767px, the most every engine's canvas holds) and the canvas the browser really gives (an iPhone on iOS 17 holds about 16.7 MP, so a 24 MP photo comes back at about 12 MP there). `width` and `height` always report what was encoded.
 
@@ -149,6 +152,44 @@ which can't encode WebP or AVIF; no browser tested encodes AVIF yet. Every forma
 encoding a test image, not by the browser's label. The full table of what each browser decodes
 and encodes is in the [project README](https://github.com/iziuqo/compresso#browser-support).
 
+## Errors
+
+Every failure has a stable `code`, the same from `compress()` and from the pool. It is a
+`CompressoError` whose short message names the cause and ends with the code's docs page, which gives the fix,
+and whose `cause` is the browser's own error, where there is one. `kind`, the 1.x
+classification, is still there with its old values.
+
+```js
+import { compress } from 'compresso.js';
+
+const controller = new AbortController();
+compress(file, { signal: controller.signal }).catch((error) => {
+  if (error.name === 'AbortError') return; // cancelled
+  if (error.code === 'too-large') alert('That photo is too large to compress here.');
+  else console.error(error.code, error.message, error.cause);
+});
+```
+
+| `code` | When | `kind` |
+|---|---|---|
+| `invalid-option` | An option would break the output, such as `maxWidth: 0`. A `TypeError`, as in 1.1. | — |
+| `invalid-source` | The source isn't a File, Blob or URL, or `compressMany()` got no list of files (a `TypeError`). | `generic` |
+| `fetch-failed` | A URL source didn't load: a 404, a network or a CORS error. | `decode` |
+| `decode-failed` | The browser couldn't decode the file: it is damaged, or in a format this browser can't read. | `decode` |
+| `heic-codec-missing` | HEIC input needs the optional `heic-to` package, and it isn't installed or didn't load. | `decode` |
+| `too-large` | More pixels than `maxInputPixels`, or than the browser's canvas memory holds. | `too-large` |
+| `encode-failed` | The browser couldn't encode the output, most often for lack of memory. | `generic` |
+| `unsupported-environment` | Called outside a browser or Web Worker, as in Node.js or server-side rendering. | `generic` |
+| `queue-full` | The pool already holds `maxQueueLength` waiting jobs. | `queue-full` |
+| `timeout` | A pool job sent no progress for `timeoutMs`. | `timeout` |
+| `worker-crashed` | The pool's worker died during the job, most often for lack of memory. | `generic` |
+| `destroyed` | The call came after `pool.destroy()`. | `destroyed` |
+
+A cancel has no code: like `fetch()`, it rejects with the signal's `reason` when you gave one
+(`controller.abort(reason)`), and otherwise with an `AbortError` (`kind: 'aborted'`), on the main
+thread and in the pool alike. Check `error.code` rather than `instanceof CompressoError`: the main
+and pool entries are separate bundles, each exporting its own class.
+
 ## Batch & Workers
 
 Compress many files in parallel, off the main thread:
@@ -159,11 +200,9 @@ import { createPool } from 'compresso.js/pool';
 const input = document.querySelector('input[type="file"]');
 const pool = createPool();
 
-// input.files is a FileList; compressMany() takes an array.
-const files = [...input.files];
-
+// compressMany() takes input.files as it is: a FileList, an array or any iterable.
 // Files run in parallel and finish in any order, so report the whole batch.
-const results = await pool.compressMany(files, { quality: 0.8, format: 'auto' }, (event) => {
+const results = await pool.compressMany(input.files, { quality: 0.8, format: 'auto' }, (event) => {
   console.log(`${Math.round(event.overallProgress * 100)}% of ${event.totalFiles} files`);
 });
 
@@ -178,7 +217,35 @@ pool.destroy(); // stop the workers once you're done with the pool, e.g. on unmo
 
 `compressMany()` never rejects for an individual file's failure — the returned array is
 `Promise.allSettled`-shaped, one entry per input file, in input order. Only a caller error (e.g.
-passing something that isn't an array) rejects the call itself.
+passing a single file, or anything else that isn't a list of files) rejects the call itself. The
+main entry has the same `compressMany()`, which runs the files one at a time on the main thread:
+`import { compressMany } from 'compresso.js'`.
+
+To cancel, pass an `AbortSignal` as `signal`: the job rejects with an `AbortError` (see
+[Errors](#errors)), and in a
+batch one signal cancels every file still to finish. It works on workers and on the main thread
+alike.
+
+`destroy()` is for good. The jobs still waiting or running then reject with an `AbortError`, and
+any later `compress()` or `compressMany()` on that pool rejects at once with `code: 'destroyed'`,
+so no promise is left pending. Create the pool where it is used and destroy it on the way out:
+under React StrictMode, which runs an effect, cleans it up and runs it again, each run gets its
+own pool.
+
+```js
+import { createPool } from 'compresso.js/pool';
+
+// The body of a React effect, say: it returns its cleanup.
+function compressOnMount(files, onDone) {
+  const pool = createPool();
+  const controller = new AbortController();
+  pool.compressMany(files, { signal: controller.signal }).then(onDone);
+  return () => {
+    controller.abort(); // the batch settles, its files with an AbortError
+    pool.destroy();
+  };
+}
+```
 
 `createPool()` never throws for lack of `Worker`/`OffscreenCanvas` support, or when a page's CSP
 blocks worker construction — it silently falls back to a correct, serial, main-thread
@@ -195,10 +262,10 @@ the pool itself works correctly either way. Every `compress()` option, including
 | `createPool(options?)` | Creates a pool. See options below. |
 | `isPoolSupported()` | `true` if this environment can run a real worker pool (`Worker` + `OffscreenCanvas`). |
 | `defaultPoolSize()` | The worker count `createPool()` uses when `size` isn't set — CPU cores, capped at 8, further capped on detected low-memory devices. |
-| `pool.compress(file, options?)` | Compress one file. Same `options` as `compress()`. |
-| `pool.compressMany(files, options?, onProgress?)` | Compress many files. See above. |
-| `pool.cancel(id)` | Cancel a queued or in-flight job by id. No-op for an unknown id. |
-| `pool.destroy()` | Cancel every queued and in-flight job, then terminate all workers. |
+| `pool.compress(file, options?)` | Compress one file. Same `options` as `compress()`; `signal` cancels it. |
+| `pool.compressMany(files, options?, onProgress?)` | Compress many files: a `FileList`, an array or any iterable. See above. |
+| `pool.cancel(id)` | Deprecated: the pool never hands out a job's id. Pass an `AbortSignal` as `signal` instead. Still accepted, so existing code keeps working. |
+| `pool.destroy()` | Cancel every queued and in-flight job (an `AbortError`), then terminate all workers. For good: later calls reject at once with `code: 'destroyed'`. |
 | `pool.stats()` | `{ size, busy, queued, recoveries, mode, reason }` — a snapshot of the pool's current load. `recoveries` counts workers replaced after a crash or timeout; a nonzero value is a real, actionable signal for a bug report. `mode` is `'workers'` or `'main-thread'`, and `reason` says why a pool runs on the main thread (`'workers-unsupported'`, `'worker-blocked'`, `'worker-failed-to-load'` or `'worker-crashed-repeatedly'`), or is `null` while it uses workers. |
 
 `createPool(options)`:
@@ -208,7 +275,7 @@ the pool itself works correctly either way. Every `compress()` option, including
 | `size` | `number` | `defaultPoolSize()` | Number of workers to spawn. |
 | `workerUrl` | `string \| URL` | built-in `worker.js` | Override the worker script's location — for bundlers that can't resolve it automatically, or a CSP-nonce'd hosting path. |
 | `heicToUrl` | `string \| URL` | — | Deprecated: since 1.1 it does nothing. Workers no longer load the HEIC codec; the page decodes HEIC for them with your app's own `heic-to`. Still accepted, so existing code keeps working. |
-| `maxQueueLength` | `number` | unbounded | Once this many jobs are waiting, further `compress()`/`compressMany()` calls reject immediately with `kind: 'queue-full'` instead of growing the queue further. |
+| `maxQueueLength` | `number` | unbounded | Once this many jobs are waiting, further `compress()`/`compressMany()` calls reject immediately with `code: 'queue-full'` instead of growing the queue further. |
 | `timeoutMs` | `number` | `30000` | Milliseconds a job may go without reporting progress before its worker is considered stuck, terminated, and replaced. The clock restarts on every progress message, so a long job that keeps working is never cut off, and it scales with the photo: 12 MP or smaller gets `timeoutMs`, 48 MP four times as much, counting up to `maxInputPixels`. Guards against a silently-suspended worker (e.g. iOS backgrounding a tab) or a hung decode. `Infinity` to disable. |
 
 A worker that crashes natively (OOM, a driver fault) or goes silent past `timeoutMs` is detected

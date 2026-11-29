@@ -61,3 +61,23 @@ describe('compress() — post-decode pixel guard (every source, incl. URL string
     await expect(compress('https://example.com/photo.jpg')).rejects.not.toMatchObject({ kind: 'too-large' });
   });
 });
+
+describe('compress() — the guard stays on unless switched off with Infinity (RFC 0002)', () => {
+  for (const maxInputPixels of [undefined, null]) {
+    it(`rejects an oversized PNG with { maxInputPixels: ${maxInputPixels} }, as with the option left out`, async () => {
+      await expect(compress(pngWithDimensions(20000, 20000), { maxInputPixels })).rejects.toMatchObject({ kind: 'too-large' });
+      expect(decode).not.toHaveBeenCalled();
+    });
+  }
+
+  it('lets it through with { maxInputPixels: Infinity }', async () => {
+    await expect(compress(pngWithDimensions(20000, 20000), { maxInputPixels: Infinity })).rejects.toBe(DECODE_REACHED);
+  });
+
+  it('rejects a value that would refuse every file or turn the guard off, before any work', async () => {
+    for (const maxInputPixels of [0, -1, NaN]) {
+      await expect(compress(pngWithDimensions(400, 300), { maxInputPixels })).rejects.toThrow(TypeError);
+    }
+    expect(decode).not.toHaveBeenCalled();
+  });
+});
