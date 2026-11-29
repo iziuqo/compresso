@@ -75,7 +75,8 @@ describe('compress() on the main thread frees what it drew', () => {
     if (result && server.browser !== 'webkit') expect(close).toHaveBeenCalled();
   });
 
-  it.runIf(server.browser === 'chromium')('returns the heap to within 10% of where it started after a 40-photo batch', async () => {
+  // 40 photos, each re-encoded down to its size target: past the default 15 s on CI's runners.
+  it.runIf(server.browser === 'chromium')('returns the heap to within 10% of where it started after a 40-photo batch', { timeout: 90_000 }, async () => {
     const session = cdp();
     const heap = async () => {
       await session.send('HeapProfiler.collectGarbage');
