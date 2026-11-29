@@ -1,4 +1,4 @@
-import type { CompressOptions, CompressResult, MultiProgressEvent } from './index';
+import type { CompressOptions, CompressResult, MultiProgressEvent } from './index.js';
 
 /**
  * The union of every `kind` a pool/compress error may carry. A superset of
