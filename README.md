@@ -168,6 +168,7 @@ pool.destroy();
 - **Same shape everywhere.** `createPool()` never throws for lack of Worker support (or a CSP that blocks worker construction) — it silently falls back to the exact same API on the main thread. You call it unconditionally; it decides how much parallelism the environment can actually offer.
 - **Self-healing.** A worker that crashes (OOM, driver fault) or goes silent past its timeout — e.g. iOS backgrounding a tab — is detected and replaced automatically. `pool.stats().recoveries` tells you if it happened. A worker file that never loads, or a worker that keeps crashing, moves the pool to the main thread instead of retrying forever, and `pool.stats()` says so.
 - **Never a whole-batch failure.** `compressMany()` results are `Promise.allSettled`-shaped — one file failing doesn't sink the other 49.
+- **Large photos go to the pool, even one at a time.** Above a few megapixels, `compress()` on the main thread freezes the page long enough to drop frames. In headless Chromium 158 on a 4-core cloud machine, a 48 MP JPEG to WebP took about 2.8 s and blocked the page for up to 0.3 s at a time (12 MP: 0.8 s, up to 0.1 s); through the pool it took as long and never blocked the page for more than about 15 ms. Phones are slower, and Firefox and Safari aren't measured yet.
 
 Full API (`createPool` options, `pool.stats()`, CSP requirements) is in the [package README](packages/compresso/README.md#batch--workers).
 
