@@ -117,7 +117,7 @@
     {
       "name": "pool entry (import { createPool } from 'compresso.js/pool')",
       "path": "dist/compresso.pool.mjs",
-      "limit": "6.5 KB",
+      "limit": "6.6 KB",
       "gzip": true
     },
     {

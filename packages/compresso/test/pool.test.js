@@ -125,6 +125,40 @@ describe('defaultPoolSize()', () => {
     vi.stubGlobal('navigator', { hardwareConcurrency: 8, deviceMemory: 8 });
     expect(defaultPoolSize()).toBe(8);
   });
+
+  // A page's `matchMedia`, answering `(pointer:coarse)` as a touch-first device does.
+  const pointer = (coarse) => vi.stubGlobal('matchMedia', vi.fn((query) => ({ matches: coarse && query === '(pointer:coarse)' })));
+
+  it('caps at 2 on a touch-first device that reports no memory (iOS Safari, Firefox on Android)', () => {
+    vi.stubGlobal('navigator', { hardwareConcurrency: 6, maxTouchPoints: 5 });
+    pointer(true);
+    expect(defaultPoolSize()).toBe(2);
+  });
+
+  it('never raises a smaller core count to the phone cap', () => {
+    vi.stubGlobal('navigator', { hardwareConcurrency: 1, maxTouchPoints: 5 });
+    pointer(true);
+    expect(defaultPoolSize()).toBe(1);
+  });
+
+  it('keeps every core on a touchscreen laptop, whose primary pointer is fine', () => {
+    vi.stubGlobal('navigator', { hardwareConcurrency: 8, maxTouchPoints: 10 });
+    pointer(false);
+    expect(defaultPoolSize()).toBe(8);
+  });
+
+  it('trusts deviceMemory over the touch check where a device reports it', () => {
+    vi.stubGlobal('navigator', { hardwareConcurrency: 8, maxTouchPoints: 5, deviceMemory: 8 });
+    pointer(true);
+    expect(defaultPoolSize()).toBe(8);
+  });
+
+  it('never asks matchMedia without touch points, as in a worker or on a desktop', () => {
+    vi.stubGlobal('navigator', { hardwareConcurrency: 8, maxTouchPoints: 0 });
+    pointer(true);
+    expect(defaultPoolSize()).toBe(8);
+    expect(matchMedia).not.toHaveBeenCalled();
+  });
 });
 
 describe('createPool() — fallback path (no Worker/OffscreenCanvas support)', () => {

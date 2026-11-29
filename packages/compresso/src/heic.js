@@ -58,9 +58,14 @@ export async function decodeHeic(source) {
   // In a worker: heic-to's own PNG output draws on a `document` canvas.
   const image = await heicTo(source, 'bitmap');
   const canvas = new OffscreenCanvas(image.width, image.height);
-  canvas.getContext('2d').drawImage(image, 0, 0);
-  image.close();
-  return canvas.convertToBlob({ type: 'image/png' });
+  try {
+    canvas.getContext('2d').drawImage(image, 0, 0);
+    return await canvas.convertToBlob({ type: 'image/png' });
+  } finally {
+    // Neither the bitmap nor the canvas outlives the call, an encode that fails included.
+    image.close();
+    canvas.width = canvas.height = 0;
+  }
 }
 
 /**
