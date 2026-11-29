@@ -613,15 +613,9 @@ The result is a new `File` ready for upload, plus metadata about the optimizatio
 
 ## Why This Exists
 
-Every day, millions of people fail simple file uploads — government portals, banking apps, and healthcare systems reject documents over size limits, unsupported formats, or obscure requirements. Users are forced to figure out compression, conversion, and resizing themselves: tasks systems should handle transparently. Researchers call this **externalized processing**. Compresso eliminates it — drop it into any upload flow and images are optimized before they ever leave the browser.
+People fail simple file uploads every day: government portals, banking apps, and healthcare systems reject documents over size limits, unsupported formats, or obscure requirements. Users are left to figure out compression, conversion, and resizing themselves, tasks the system could handle for them. The research below calls this **externalized processing**. Compresso takes that work back: drop it into any upload flow and images are optimized before they ever leave the browser.
 
-For a government document system handling **100,000 submissions/month**:
-
-| Metric | Without | With Compresso |
-|--------|---------|----------------|
-| Avg. file size | 4.2 MB | 0.4 MB |
-| Monthly bandwidth | 420 GB | 40 GB |
-| Upload failures | ~15% | ~0% |
+What that can save, as a worked example rather than a measurement: a portal that takes **100,000 photos a month** at an assumed 4 MB each receives about 400 GB. Asking Compresso for `maxSizeMB: 0.4` cuts that to at most about 40 GB, and every file arrives under a 0.4 MB limit unless `missedTarget` says it could not. Real savings depend on your users' photos, so measure them with `result.savings`.
 
 This project is grounded in research on cognitive distance and externalized processing in document-submission systems (*Izaias Cavalcanti*). See the [research](https://github.com/iziuqo/compresso/blob/main/_articles/%5BIzaias%5D%20Cognitive%20Distance%20in%20Document%20Submission%20Systems.pdf).
 

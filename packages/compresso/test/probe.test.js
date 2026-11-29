@@ -217,7 +217,7 @@ describe.skipIf(!hasCorpus)('probeDimensions — real corpus (_assets/, local-on
   });
 
   it('reads the known-good EXIF fixture at its stored (pre-rotation) resolution', async () => {
-    // Documented in PWA_PLAN.md §14: stored 1280x768, Orientation 6, displayed
+    // The fixture is stored 1280x768 with EXIF Orientation 6, displayed
     // upright as 768x1280 only after the *decoder* applies the rotation — the raw
     // SOF marker this probe reads always reports the stored, unrotated values.
     const dir = fileURLToPath(new URL('../../../_assets/jpg', import.meta.url));

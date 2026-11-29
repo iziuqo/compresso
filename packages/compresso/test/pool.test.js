@@ -18,7 +18,7 @@ const { ensureCapabilities: mockEnsureCapabilities } = await import('../src/plat
 const { decodeHeicToBitmap: mockDecodeHeicToBitmap } = await import('../src/heic.js');
 const { isPoolSupported, defaultPoolSize, createPool } = await import('../src/pool.js');
 
-/** A dependency-injected stand-in for the real `Worker`, per §7.2. */
+/** A dependency-injected stand-in for the real `Worker`, so the pool's logic runs in plain Node. */
 class MockWorker {
   constructor(url, options) {
     this.url = url;

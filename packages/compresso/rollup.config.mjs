@@ -45,7 +45,7 @@ export default [
   },
   // `pool.js`/`worker.js` are ESM-only: real module workers and
   // `import.meta.url`-relative worker discovery are fundamentally ESM
-  // concepts (§3.4). Both ship as dist/ siblings — pool.js resolves
+  // concepts. Both ship as dist/ siblings — pool.js resolves
   // worker.js via `new URL('./worker.js', import.meta.url)` at runtime, so
   // that relative resolution only holds if they're built side by side here.
   {

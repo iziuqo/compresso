@@ -17,18 +17,18 @@ import { expectHonestResult } from './support/honest.js';
  * rendering), on a shared 2-vCPU runner running all three engines
  * concurrently — consistent with CI-infra resource contention, not a
  * compresso.js defect. Chromium and Firefox aren't affected and keep full
- * coverage. See _docs/CI_TESTBROWSER_WEBKIT_FLAKE_PLAN.md for the
- * investigation and root-cause options; this skip is the immediate
- * unblock, not the real fix.
+ * coverage. This skip is the immediate unblock, not the real fix: the root
+ * cause (runner resources, or how WebKit tears down module workers) is
+ * still open.
  */
 const skipOnWebKit = server.browser === 'webkit';
 
 /**
  * A larger, non-trivial-to-encode synthetic image — the committed fixtures
  * are tiny (64×64) so real per-job work is dwarfed by worker-spawn/postMessage
- * overhead, which would make a timing comparison meaningless (and, per the
- * plan's §6.1.3, a small enough batch can legitimately be *slower* through
- * the pool — that's a real finding, not something to paper over with a
+ * overhead, which would make a timing comparison meaningless (and a small
+ * enough batch can legitimately be *slower* through the pool, since every
+ * job pays a postMessage round trip — that's a real finding, not something to paper over with a
  * misleadingly tiny workload).
  */
 async function generateSyntheticImage(size = 800) {
@@ -192,8 +192,8 @@ describe.skipIf(skipOnWebKit)('createPool() — actually parallelizes', () => {
       const parallelMs = performance.now() - parallelStart;
       // A generous margin, deliberately — this is a smoke test confirming
       // parallelism isn't *actively harmful*, not a precise speedup claim.
-      // Real multipliers, across real device classes, are §6's job, backed
-      // by actual measurement, not asserted here from one CI run.
+      // Real multipliers, across real device classes, need a benchmark
+      // backed by actual measurement, not an assertion from one CI run.
       expect(parallelMs).toBeLessThan(serialMs * 1.15);
     } finally {
       pool.destroy();
@@ -210,8 +210,8 @@ describe.skipIf(skipOnWebKit)('createPool() — actually parallelizes', () => {
   // direct cost for visibility — not asserted against, since direct-vs-pool
   // for one moderate image can legitimately go either way depending on the
   // machine, and asserting on that would be exactly the kind of unfalsifiable
-  // claim this project's own culture rejects (see the never-executed §6
-  // benchmark plan in _docs/LIB_V1_WORKERS_PLAN.md). retry: 2 / generous
+  // claim this project's own culture rejects: no device benchmark has been
+  // run to back a number. retry: 2 / generous
   // margin for the same shared-CI-runner-noise reason as the test above.
   it('single image: a warm pool is no slower than a freshly-spawned one (cold vs. warm smoke test)', { retry: 2 }, async () => {
     const blob = await generateSyntheticImage(1200);
