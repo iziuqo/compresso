@@ -20,6 +20,7 @@
 
 <p align="center">
   <a href="https://apps.apple.com/app/id6829326032"><img src=".github/assets/app-store-badge.svg" alt="Download on the App Store" height="40" /></a>
+  <a href="https://play.google.com/store/apps/details?id=xyz.izaias.compresso"><img src=".github/assets/google-play-badge.png" alt="Get it on Google Play" height="40" /></a>
 </p>
 
 <p align="center">
