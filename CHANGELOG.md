@@ -6,6 +6,27 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ## [Unreleased]
 
+### Fixed
+- **More pixel floods are refused before decode.** The header check now reads
+  GIF and BMP files too (a top-down BMP's negative height included), and
+  follows a JPEG's segments past its first 64 KB, so a large EXIF, XMP or
+  colour-profile segment ahead of the frame header no longer hides its size.
+  The error now names `maxInputPixels` and says to raise it. The main entry's
+  size budget rises to 5.6 kB gzipped for the new header readers.
+- **jsdom and happy-dom get the clear "needs a browser" error.** They define
+  `Image` but give no 2D canvas, so `compress()` used to fail deep inside the
+  pipeline there; it now checks for a canvas with a 2D context, once per page
+  or worker.
+- **A photo the browser decodes smaller reports its real size.** A low-memory
+  Android phone can decode an 8064 × 6048 photo at 6048 × 4536; the result's
+  `originalWidth` and `originalHeight` now give the file's own size, so the
+  downscale shows.
+
+### Documentation
+- The 100 MP default is described as it is: about twice a 45 MP camera photo,
+  so 108 and 200 MP phone photos are refused unless `maxInputPixels` is
+  raised. Output being sRGB, with Display P3 colours flattened, is documented.
+
 ## [1.1.0-beta.2] — 2026-11-15
 
 Beta on the `next` tag (`npm i compresso.js@next`); `latest` stays 1.0.3.

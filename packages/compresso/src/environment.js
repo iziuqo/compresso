@@ -3,9 +3,22 @@
  * confusing "X is not a function", when called somewhere that is neither a
  * browser main thread nor a Web Worker, such as Node.js or a framework's SSR
  * pass. Guard call sites with `typeof window !== 'undefined'` instead.
+ *
+ * The test is a canvas with a 2D context, not the mere presence of `Image`:
+ * jsdom and happy-dom define `Image` and `<canvas>`, yet give no 2D context
+ * (CMP-11). A Web Worker has no `document`, so it asks an `OffscreenCanvas`,
+ * as platform.js draws there. Only a pass is remembered, so a page or
+ * worker pays for one canvas, which allocates no pixels until drawn on.
  */
+let canDraw = false;
+
 export function assertBrowserEnvironment() {
-  if (typeof Image === 'undefined' && typeof OffscreenCanvas === 'undefined') {
-    throw new Error('compresso.js requires a browser or Web Worker environment, not Node.js or server-side rendering');
+  try {
+    canDraw = canDraw || !!(typeof document === 'undefined' ? new OffscreenCanvas(1, 1) : document.createElement('canvas')).getContext('2d');
+  } catch {
+    // Node.js: no `OffscreenCanvas` at all.
+  }
+  if (!canDraw) {
+    throw new Error('compresso.js requires a browser or Web Worker environment with a canvas, not Node.js, server-side rendering, jsdom or happy-dom');
   }
 }

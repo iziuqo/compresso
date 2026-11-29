@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { isAnimated, probeDimensions, sniffFormat } from '../src/probe.js';
+import { bmpFlood, gifFlood, lateJpegFlood } from './support/floods.js';
 
 const ASSETS_DIR = fileURLToPath(new URL('../../../_assets', import.meta.url));
 const hasCorpus = existsSync(ASSETS_DIR);
@@ -102,6 +103,54 @@ describe('probeDimensions — synthetic fixtures (always run, no corpus needed)'
 
   it('never throws on an empty blob', async () => {
     await expect(probeDimensions(new Blob([]))).resolves.toBeNull();
+  });
+});
+
+describe('probeDimensions — GIF, BMP and late JPEG headers (D6, COR-09)', () => {
+  const fixture = (name) => new Blob([readFileSync(new URL(`fixtures/${name}`, import.meta.url))]);
+  const { files } = JSON.parse(readFileSync(new URL('fixtures/manifest.json', import.meta.url)));
+  const sizeOf = (name) => {
+    const { width, height } = files.find((entry) => entry.file === name);
+    return { width, height };
+  };
+
+  it('reads a GIF\'s logical screen', async () => {
+    await expect(probeDimensions(gifFlood(60000, 50000))).resolves.toEqual({ width: 60000, height: 50000 });
+    await expect(probeDimensions(fixture('photo.gif'))).resolves.toEqual(sizeOf('photo.gif'));
+    await expect(probeDimensions(fixture('animated.gif'))).resolves.toEqual(sizeOf('animated.gif'));
+  });
+
+  it('widens a GIF to a first frame that overflows its tiny screen', async () => {
+    const flood = gifFlood(40000, 30000, { screen: [1, 1], left: 100, top: 50 });
+    await expect(probeDimensions(flood)).resolves.toEqual({ width: 40100, height: 30050 });
+  });
+
+  it('reads a BMP\'s info header, a negative (top-down) height as its size', async () => {
+    await expect(probeDimensions(bmpFlood(30000, 20000))).resolves.toEqual({ width: 30000, height: 20000 });
+    await expect(probeDimensions(bmpFlood(30000, -20000))).resolves.toEqual({ width: 30000, height: 20000 });
+  });
+
+  it('reads an OS/2 BMP\'s core header', async () => {
+    await expect(probeDimensions(bmpFlood(640, 480, { core: true }))).resolves.toEqual({ width: 640, height: 480 });
+  });
+
+  it('follows a JPEG\'s segments past the first 64 KB to its frame header', async () => {
+    for (const segments of [1, 2, 10]) {
+      await expect(probeDimensions(lateJpegFlood(20000, 15000, { segments })), `${segments}`).resolves.toEqual({ width: 20000, height: 15000 });
+    }
+  });
+
+  it('gives up on a JPEG whose frame header is past its bounded read', async () => {
+    await expect(probeDimensions(lateJpegFlood(20000, 15000, { segments: 200 }))).resolves.toBeNull();
+  });
+
+  it('returns null for a JPEG cut off inside its segments', async () => {
+    const bytes = new Uint8Array(await lateJpegFlood(20000, 15000).arrayBuffer());
+    await expect(probeDimensions(new Blob([bytes.subarray(0, 100_000)]))).resolves.toBeNull();
+  });
+
+  it('still reads a real photo at its stored size', async () => {
+    await expect(probeDimensions(fixture('photo.jpg'))).resolves.toEqual(sizeOf('photo.jpg'));
   });
 });
 
