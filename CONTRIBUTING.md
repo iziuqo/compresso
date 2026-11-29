@@ -39,6 +39,7 @@ npm run test:lib:bundlers # The packed tarball in seven bundler apps (see test/b
 npm run test:lib:lab      # The device lab page in Chromium, Firefox and WebKit; CI adds iPhone Safari (see lab/README.md)
 npm run test:types        # Type-check the declarations against documented usage and every README snippet
 npm run size:lib          # Check the built bundle against its size-limit budget
+npm run test:lib:speed    # The benchmark corpus against its speed baselines, as the nightly runs it (see test/browser/README.md)
 ```
 
 Run tests through these scripts: a bare `vitest run` runs every project, and `dist` and
