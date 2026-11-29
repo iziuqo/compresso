@@ -3,8 +3,6 @@ import { compress } from './compress.js';
 export { compress };
 export { isFormatSupported, getBestFormat, detectFormat } from './utils.js';
 export { isHeicSource, decodeHeic } from './heic.js';
-// Capability injection — lets a worker reuse the main thread's format detection.
-export { __setCapabilities, __resetCapabilities } from './platform.js';
 
 export function compressFile(file, options = {}) {
   return compress(file, options);
@@ -45,9 +43,24 @@ export function createCompressor(defaults = {}) {
   };
 }
 
+const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
+
+/**
+ * A byte count for people to read, in base 1024: `KB` is 1,024 bytes (a KiB),
+ * `MB` is 1,024 KB, and so on up to `TB`. Whole bytes, one decimal past them;
+ * a value that rounds to 1,024 of a unit moves up one (`1.0 MB`, never
+ * `1024.0 KB`). A negative count, a size difference say, keeps its sign, and
+ * anything that isn't a finite number reads `0 B`, so a missing size never
+ * shows `NaN` in a page.
+ */
 export function formatBytes(bytes) {
-  if (bytes === 0) return '0 B';
-  const units = ['B', 'KB', 'MB', 'GB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(1024));
-  return `${(bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+  if (!isFinite(bytes)) return '0 B';
+  let value = Math.abs(bytes);
+  let unit = 0;
+  const shown = () => value.toFixed(unit && 1);
+  while (unit < BYTE_UNITS.length - 1 && shown() >= 1024) {
+    value /= 1024;
+    unit++;
+  }
+  return `${bytes < 0 && shown() > 0 ? '-' : ''}${shown()} ${BYTE_UNITS[unit]}`;
 }

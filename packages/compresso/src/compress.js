@@ -5,6 +5,7 @@ import { isAnimated, probeDimensions, sniffFormat } from './probe.js';
 import { planPhoto } from './plan.js';
 import { assertBrowserEnvironment } from './environment.js';
 import { decodeHeicToBitmap } from './heic.js';
+import { throwIfAborted } from './host.js';
 
 /**
  * Ceiling on decodable input resolution (width × height). A crafted file can
@@ -232,10 +233,6 @@ export async function compressWithHeicDecoder(decodeHeic, source, options = {}) 
     savings: originalSize > 0 ? Math.round((1 - blob.size / originalSize) * 1000) / 10 : 0,
     ...result,
   };
-}
-
-function throwIfAborted(signal) {
-  if (signal?.aborted) throw new DOMException('Compression aborted', 'AbortError');
 }
 
 function tooLargeError() {
