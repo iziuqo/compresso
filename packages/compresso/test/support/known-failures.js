@@ -57,13 +57,6 @@ const TYPES_LAST = /The condition "types" here will never be used/;
 /** Case key → the findings it exposes, where they reproduce, and (optionally) how. */
 export const KNOWN_FAILURES = {
   // One case per finding, from test/browser/findings.test.js and the unit tests.
-  'COR-03/format': {
-    findings: ['COR-03'], where: BROWSERS,
-    // compress() reads `format.toLowerCase()` without a default.
-    failsWith: (error) => error instanceof TypeError && /toLowerCase/.test(error.message),
-  },
-  'COR-03/backgroundColor': { findings: ['COR-03'], where: BROWSERS },
-  'COR-03/maxInputPixels': { findings: ['COR-03'], where: BROWSERS },
   // A kept source keeps its EXIF, GPS included.
   'COR-04/photo-gps-compact.jpg': { findings: ['COR-04'], where: BROWSERS },
   'COR-04/photo-gps.webp': { findings: ['COR-04'], where: BROWSERS },

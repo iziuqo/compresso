@@ -18,6 +18,9 @@ const { ensureCapabilities: mockEnsureCapabilities } = await import('../src/plat
 const { decodeHeicToBitmap: mockDecodeHeicToBitmap } = await import('../src/heic.js');
 const { isPoolSupported, defaultPoolSize, createPool } = await import('../src/pool.js');
 
+/** What normalizeOptions() fills in (options.js); `toEqual` skips the unset maxWidth/maxHeight. */
+const DEFAULT_OPTIONS = { quality: 0.8, format: 'auto', maxSizeMB: Infinity, maxInputPixels: 100_000_000, backgroundColor: '#ffffff' };
+
 /** A dependency-injected stand-in for the real `Worker`, per §7.2. */
 class MockWorker {
   constructor(url, options) {
@@ -128,12 +131,12 @@ describe('defaultPoolSize()', () => {
 });
 
 describe('createPool() — fallback path (no Worker/OffscreenCanvas support)', () => {
-  it('compress() delegates directly to compress.js, options untouched', async () => {
+  it('compress() delegates directly to compress.js, options read as compress() reads them', async () => {
     const file = new Blob(['x']);
     mockCompressOne.mockResolvedValueOnce('RESULT');
     const pool = createPool();
     await expect(pool.compress(file, { quality: 0.5 })).resolves.toBe('RESULT');
-    expect(mockCompressOne).toHaveBeenCalledWith(file, { quality: 0.5 });
+    expect(mockCompressOne).toHaveBeenCalledWith(file, { ...DEFAULT_OPTIONS, quality: 0.5 });
   });
 
   it('compressMany() runs serially and returns a Promise.allSettled-shaped array, in order', async () => {
@@ -217,9 +220,28 @@ describe('createPool() — real worker pool', () => {
       type: 'run',
       id: 'job-1',
       file,
-      params: { quality: 0.5, format: 'jpeg' },
+      params: { ...DEFAULT_OPTIONS, quality: 0.5, format: 'jpeg' },
       caps: { avif: true, webp: false },
     });
+  });
+
+  it('sends a worker the defaults for options that are undefined or null, as compress() reads them (RFC 0002)', async () => {
+    const pool = createPool({ size: 1 });
+    pool.compress(new Blob(['x']), {
+      quality: undefined, format: null, maxWidth: undefined, maxHeight: null,
+      maxSizeMB: undefined, maxInputPixels: undefined, backgroundColor: null,
+    });
+    await vi.waitFor(() => expect(MockWorker.instances[0].posted).toHaveLength(1));
+    const { params } = MockWorker.instances[0].posted[0];
+    expect(params).toEqual(DEFAULT_OPTIONS);
+    expect(params.maxWidth).toBeUndefined();
+    expect(params.maxHeight).toBeUndefined();
+  });
+
+  it('rejects a value that would break the output before queueing it, with a TypeError', async () => {
+    const pool = createPool({ size: 1 });
+    await expect(pool.compress(new Blob(['x']), { maxWidth: 0 })).rejects.toThrow('maxWidth must be above 0, got 0');
+    expect(MockWorker.instances[0].posted).toHaveLength(0);
   });
 
   it('still accepts the deprecated heicToUrl, which does nothing: workers no longer load the codec', async () => {

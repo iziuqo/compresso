@@ -195,6 +195,8 @@ Compresses a single image.
 | `onProgress` | `function` | — | Progress callback `({ progress, stage })` |
 | `signal` | `AbortSignal` | — | Cancel compression |
 
+`undefined` or `null` for any option means its default, on the main thread and in the pool alike. A value that would break the output, such as `maxWidth: 0` or `quality: 'high'`, rejects with a `TypeError` naming the option, the value and what it accepts ([RFC 0002](rfcs/0002-one-place-that-reads-options.md)).
+
 <sup>§</sup> Each browser's encoder maps quality its own way: at 0.8, Safari's JPEG is more than twice the size of Chrome's or Firefox's, so a full-size photo may barely shrink there. A later release is planned to even this out; until then, a lower `quality` or a `maxSizeMB` target gives Safari users smaller files. <sup>†</sup> Original resolution is kept, except when neither dimension is set **and** the browser can't encode WebP/AVIF (auto falls back to JPEG, e.g. Safari) — then output is capped to a 2048px long edge to avoid a bloated re-encode, though never below a 720px short edge for shapes up to 32:1, so a long screenshot stays readable. Pass `Infinity` to never cap. <sup>‡</sup> With `format: 'auto'`, or a format the source is already in, lossy output is never larger than the source, regardless of this value. An explicit conversion is always honoured; a negative `savings` shows it grew. See [Never bigger, and its limits](#never-bigger-and-its-limits).
 
 #### Result
