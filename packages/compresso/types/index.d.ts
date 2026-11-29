@@ -56,7 +56,7 @@ export interface CompressOptions {
   /**
    * Maximum decodable input resolution, in total pixels (width × height), above
    * 0. Guards against a crafted file declaring an enormous resolution from a
-   * tiny number of bytes; a larger image rejects with `kind: 'too-large'`.
+   * tiny number of bytes; a larger image rejects with `code: 'too-large'`.
    * 0, below 0 or not a number: `TypeError`. Default: 100,000,000 (100 MP —
    * well above any real camera photo), also for `undefined` and `null`. Pass
    * `Infinity` to disable.
@@ -71,8 +71,9 @@ export interface CompressOptions {
   /** @deprecated No-op — aspect ratio is always preserved when resizing. */
   preserveAspectRatio?: boolean;
   /**
-   * Cancels the compression when aborted: the promise rejects with an
-   * `AbortError` (`kind: 'aborted'`). In a batch (`compressMany()`), one
+   * Cancels the compression when aborted: the promise rejects with the
+   * signal's `reason`, as `fetch()` does, or an `AbortError` (`kind:
+   * 'aborted'`) when it gave none. In a batch (`compressMany()`), one
    * signal cancels every file still to finish. In a pool, this is the way to
    * cancel a job. Default: none.
    */
@@ -181,11 +182,69 @@ export function compressFile(
 ): Promise<CompressResult>;
 
 /**
- * The union of every `kind` a compression error may carry: the single-file
- * `compress()` path's kinds, and the pool's own. `'destroyed'`: the call came
- * after `pool.destroy()`.
+ * The coarser 1.x classification every error still carries as `kind`, kept
+ * so code that checks it works as before; `code` is the precise one. Each
+ * code has one kind (see `ErrorCode`). `'aborted'`: a cancel, an
+ * `AbortError`.
  */
 export type ErrorKind = 'decode' | 'aborted' | 'unsupported' | 'too-large' | 'queue-full' | 'timeout' | 'destroyed' | 'generic';
+
+/**
+ * Why a compression failed, stable across releases. Each has a docs page at
+ * `https://compresso.izaias.xyz/docs/errors#<code>`, which its message ends
+ * with. The `kind` each keeps from 1.x is in brackets.
+ *
+ * - `'invalid-option'`: an option would break the output, as `maxWidth: 0`.
+ *   A `TypeError`, not a `CompressoError`, as in 1.1. [none]
+ * - `'invalid-source'`: the source is not a File, Blob or URL, or
+ *   `compressMany()` got no list of files (that one a `TypeError`). [generic]
+ * - `'fetch-failed'`: a URL source didn't load: a 404, a network or CORS
+ *   error. [decode]
+ * - `'decode-failed'`: the browser couldn't decode the file: damaged, or a
+ *   format it can't read. [decode]
+ * - `'heic-codec-missing'`: HEIC input that needs the optional `heic-to`
+ *   package, and it isn't installed or didn't load. [decode]
+ * - `'too-large'`: more pixels than `maxInputPixels`, or than this browser's
+ *   canvas memory holds. [too-large]
+ * - `'encode-failed'`: the browser couldn't encode the output. [generic]
+ * - `'unsupported-environment'`: called outside a browser or Web Worker,
+ *   as in Node.js or server-side rendering. [generic]
+ * - `'queue-full'`: the pool already holds `maxQueueLength` waiting jobs. [queue-full]
+ * - `'timeout'`: a pool job sent no progress for `timeoutMs`. [timeout]
+ * - `'worker-crashed'`: the pool's worker died during the job. [generic]
+ * - `'destroyed'`: the call came after `pool.destroy()`. [destroyed]
+ *
+ * A cancel has no code: it rejects with the signal's `reason`, or an
+ * `AbortError` when it gave none.
+ */
+export type ErrorCode =
+  | 'invalid-option'
+  | 'invalid-source'
+  | 'fetch-failed'
+  | 'decode-failed'
+  | 'heic-codec-missing'
+  | 'too-large'
+  | 'encode-failed'
+  | 'unsupported-environment'
+  | 'queue-full'
+  | 'timeout'
+  | 'worker-crashed'
+  | 'destroyed';
+
+/**
+ * Every failure but a cancel and a `TypeError` for a bad argument. Its
+ * short message names the cause, and ends with the code's docs page, which
+ * gives the fix;
+ * `cause` is the browser's own error, where there is one. Check `code`
+ * rather than `instanceof`: the main and pool entries are separate bundles,
+ * each with its own class.
+ */
+export class CompressoError extends Error {
+  name: 'CompressoError';
+  code: ErrorCode;
+  kind: ErrorKind;
+  cause?: unknown;
+}
 
 /** Files for a batch: an array, a `FileList`, or any other iterable or array-like. */
 export type BatchSource = Iterable<File | Blob | string> | ArrayLike<File | Blob | string>;
@@ -197,7 +256,7 @@ export type BatchSource = Iterable<File | Blob | string> | ArrayLike<File | Blob
  */
 export type CompressManyResult =
   | { status: 'fulfilled'; value: CompressResult }
-  | { status: 'rejected'; reason: Error & { kind?: ErrorKind } };
+  | { status: 'rejected'; reason: Error & { code?: ErrorCode; kind?: ErrorKind } };
 
 /**
  * Compress many files on the main thread, one at a time. Never rejects for

@@ -7,6 +7,7 @@ import { throwIfAborted } from './host.js';
 import { assertBrowserEnvironment } from './environment.js';
 import { decodeHeicToBitmap } from './heic.js';
 import { normalizeOptions } from './options.js';
+import { fail } from './errors.js';
 
 /**
  * Default long-edge cap (px), applied only when auto-format selection falls back to
@@ -219,5 +220,5 @@ function report(opts, progress, stage) {
 }
 
 function tooLargeError() {
-  return Object.assign(new Error('Image exceeds the maximum decodable size'), { kind: 'too-large' });
+  return fail('too-large', 'Image exceeds the maximum decodable size');
 }

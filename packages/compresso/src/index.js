@@ -9,6 +9,7 @@ import { normalizeOptions } from './options.js';
 export { compress };
 export { isFormatSupported, getBestFormat, detectFormat } from './utils.js';
 export { isHeicSource, decodeHeic } from './heic.js';
+export { CompressoError } from './errors.js';
 // Capability injection — lets a worker reuse the main thread's format detection.
 export { __setCapabilities, __resetCapabilities } from './platform.js';
 

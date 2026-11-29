@@ -17,6 +17,7 @@ const { compress: mockCompressOne } = await import('../src/compress.js');
 const { ensureCapabilities: mockEnsureCapabilities } = await import('../src/platform.js');
 const { decodeHeicToBitmap: mockDecodeHeicToBitmap } = await import('../src/heic.js');
 const { isPoolSupported, defaultPoolSize, createPool } = await import('../src/pool.js');
+const { CompressoError } = await import('../src/errors.js');
 
 /** What normalizeOptions() fills in (options.js); `toEqual` skips the unset maxWidth/maxHeight. */
 const DEFAULT_OPTIONS = { quality: 0.8, format: 'auto', maxSizeMB: Infinity, maxInputPixels: 100_000_000, backgroundColor: '#ffffff' };
@@ -319,7 +320,7 @@ describe('createPool() — real worker pool', () => {
   });
 
   it('tells the worker why a page-side HEIC decode failed, so the job rejects with the real cause', async () => {
-    mockDecodeHeicToBitmap.mockRejectedValueOnce(new Error("HEIC input needs the optional 'heic-to' package"));
+    mockDecodeHeicToBitmap.mockRejectedValueOnce(new CompressoError('heic-codec-missing', "HEIC input needs the optional 'heic-to' package"));
     const pool = createPool({ size: 1 });
 
     pool.compress(new Blob(['heic']));
@@ -328,7 +329,11 @@ describe('createPool() — real worker pool', () => {
     worker.respond({ type: 'decode-heic', id: 'job-1', blob: new Blob(['heic']) });
 
     await vi.waitFor(() => expect(worker.posted).toHaveLength(2));
-    expect(worker.posted[1]).toEqual({ type: 'heic-decoded', id: 'job-1', message: "HEIC input needs the optional 'heic-to' package" });
+    expect(worker.posted[1]).toEqual({
+      type: 'heic-decoded',
+      id: 'job-1',
+      error: { code: 'heic-codec-missing', message: "HEIC input needs the optional 'heic-to' package" },
+    });
   });
 
   it('resolves with a reconstructed CompressResult (file + url) on a done message', async () => {
@@ -360,14 +365,17 @@ describe('createPool() — real worker pool', () => {
     expect(events).toEqual([{ progress: 0.4, stage: 'compressing' }]);
   });
 
-  it('rejects on an error message, preserving the worker-reported kind', async () => {
+  it('rejects with the error the worker posted, structured, not guessed from its text (COR-08)', async () => {
     const pool = createPool({ size: 1 });
     const promise = pool.compress(new Blob(['x']));
     await vi.waitFor(() => expect(MockWorker.instances[0].posted).toHaveLength(1));
     const { id } = MockWorker.instances[0].posted[0];
 
-    MockWorker.instances[0].respond({ type: 'error', id, message: 'Image exceeds the maximum decodable size', kind: 'too-large' });
-    await expect(promise).rejects.toMatchObject({ kind: 'too-large', message: 'Image exceeds the maximum decodable size' });
+    const error = { code: 'too-large', message: 'Image exceeds the maximum decodable size' };
+    MockWorker.instances[0].respond({ type: 'error', id, error });
+    const rejection = await promise.catch((e) => e);
+    expect(rejection).toBeInstanceOf(CompressoError);
+    expect(rejection).toMatchObject({ ...error, kind: 'too-large', name: 'CompressoError' });
   });
 
   it('ignores a stale message whose id no longer matches the slot\'s current task', async () => {
@@ -470,6 +478,28 @@ describe('cancel()', () => {
     controller.abort();
     await expect(promise).rejects.toMatchObject({ kind: 'aborted' });
     expect(pool.stats()).toMatchObject({ busy: 0 });
+  });
+
+  it('a cancel is an AbortError, as from compress() (COR-08)', async () => {
+    const pool = createPool({ size: 1 });
+    const controller = new AbortController();
+    const promise = pool.compress(new Blob(['1']), { signal: controller.signal });
+    await vi.waitFor(() => expect(MockWorker.instances[0].posted).toHaveLength(1));
+    controller.abort();
+    await expect(promise).rejects.toMatchObject({ name: 'AbortError', kind: 'aborted' });
+  });
+
+  it("rejects with the signal's own reason, in flight and queued, as fetch() does", async () => {
+    const pool = createPool({ size: 1 });
+    const controller = new AbortController();
+    const running = pool.compress(new Blob(['1']), { signal: controller.signal });
+    const queued = pool.compress(new Blob(['2']), { signal: controller.signal });
+    await vi.waitFor(() => expect(MockWorker.instances[0].posted).toHaveLength(1));
+    const reason = new Error('the user left the page');
+    controller.abort(reason);
+    await expect(running).rejects.toBe(reason);
+    await expect(queued).rejects.toBe(reason);
+    await expect(pool.compress(new Blob(['3']), { signal: controller.signal })).rejects.toBe(reason);
   });
 
   it('rejects immediately for an already-aborted signal, without dispatching', async () => {
@@ -855,7 +885,7 @@ describe('destroy() for good', () => {
   it('compress() after destroy() rejects at once with kind destroyed, without waiting for caps', async () => {
     const pool = createPool({ size: 1 });
     pool.destroy();
-    await expect(pool.compress(new Blob(['1']))).rejects.toMatchObject({ kind: 'destroyed', message: 'Pool was destroyed' });
+    await expect(pool.compress(new Blob(['1']))).rejects.toMatchObject({ code: 'destroyed', kind: 'destroyed', message: expect.stringMatching(/^Pool was destroyed/) });
     expect(mockEnsureCapabilities).not.toHaveBeenCalled();
     expect(MockWorker.instances[0].posted).toHaveLength(0);
   });
@@ -908,12 +938,12 @@ describe('compressMany() — worker pool path', () => {
     });
 
     MockWorker.instances[0].respond({ type: 'done', id: MockWorker.instances[0].posted[0].id, result: doneResult() });
-    MockWorker.instances[1].respond({ type: 'error', id: MockWorker.instances[1].posted[0].id, message: 'nope', kind: 'decode' });
+    MockWorker.instances[1].respond({ type: 'error', id: MockWorker.instances[1].posted[0].id, error: { code: 'decode-failed', message: 'nope' } });
     MockWorker.instances[2].respond({ type: 'done', id: MockWorker.instances[2].posted[0].id, result: doneResult() });
 
     const result = await resultPromise;
     expect(result.map((r) => r.status)).toEqual(['fulfilled', 'rejected', 'fulfilled']);
-    expect(result[1].reason).toMatchObject({ kind: 'decode' });
+    expect(result[1].reason).toMatchObject({ code: 'decode-failed', kind: 'decode' });
   });
 
   it('runs a FileList-like batch in parallel', async () => {

@@ -12,6 +12,14 @@ All notable changes to `compresso.js` are documented here. The format is based o
   pool's, and resolves with one `Promise.allSettled`-shaped outcome per file,
   running them one at a time on the main thread. `createCompressor()` has it
   too.
+- **Every error has a stable `code`**, the same from `compress()` and from
+  the pool: `'decode-failed'`, `'fetch-failed'`, `'too-large'`,
+  `'invalid-option'` and eight more, in a table in the README and in the
+  types (`ErrorCode`). Each failure is a `CompressoError`, exported from both
+  entries, whose short message names the cause and links the code's
+  docs page, which gives the fix, with the browser's own error as `cause`. `kind` keeps its 1.x
+  values. Option `TypeError`s stay `TypeError`s, with `code:
+  'invalid-option'`.
 
 ### Changed
 - **A value that would break the output rejects with a `TypeError`** naming
@@ -32,6 +40,12 @@ All notable changes to `compresso.js` are documented here. The format is based o
   so a React StrictMode double mount (create, destroy, create) leaves no
   promise pending. Jobs waiting their turn on a main-thread pool are
   cancelled by `destroy()` too.
+- **A cancel rejects with the signal's `reason`**, as `fetch()` does, when
+  you abort with one (`controller.abort(reason)`); otherwise with an
+  `AbortError`, which keeps `kind: 'aborted'`. Messages now end with the
+  docs link: match on `code`, not on the text.
+- **A URL source is fetched first on the main thread too**, as in the pool,
+  so both paths read the same bytes and report the same error.
 
 ### Deprecated
 - `pool.cancel(id)`: the pool never hands out a job's id. Pass an
@@ -48,6 +62,14 @@ All notable changes to `compresso.js` are documented here. The format is based o
   in the pool `{ maxInputPixels: null }` refused every file. A
   `createCompressor()` call's `undefined` now keeps the preset, too. Only an
   explicit `maxInputPixels: Infinity` turns the guard off.
+- **A pool cancel is an `AbortError`**, as from `compress()`; it was a plain
+  `Error`. And the pool no longer guesses an error's `kind` from its message
+  text: the worker sends the error itself, so an undecodable file has the
+  same `kind` on both paths (it had none on the main thread), and an encode
+  failure is no longer reported as `kind: 'decode'`.
+- **A URL that 404s reports a fetch failure** (`code: 'fetch-failed'`), not
+  an undecodable image. Every fetch now checks the response, the HEIC
+  codec's included.
 
 ## [1.1.0-beta.2] — 2026-11-15
 

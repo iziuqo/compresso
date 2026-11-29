@@ -1,7 +1,9 @@
-import type { BatchSource, CompressManyResult, CompressOptions, CompressResult, ErrorKind, MultiProgressEvent } from './index';
+import { BatchSource, CompressManyResult, CompressOptions, CompressoError, CompressResult, ErrorCode, ErrorKind, MultiProgressEvent } from './index';
 
 // Re-exported from the one import above, so the pool's types still resolve './index' once (D1 adds its extension).
-export type { BatchSource, CompressManyResult, ErrorKind };
+export type { BatchSource, CompressManyResult, ErrorCode, ErrorKind };
+/** The pool entry's own `CompressoError` class: check `code` to match either entry's. */
+export { CompressoError };
 
 /** Options for `createPool()`. All optional — sensible defaults apply. */
 export interface PoolOptions {
@@ -23,7 +25,7 @@ export interface PoolOptions {
   /**
    * Maximum number of jobs allowed to wait in the queue at once. Once
    * exceeded, further `compress()`/`compressMany()` calls reject immediately
-   * with `kind: 'queue-full'` instead of growing the queue further. Default:
+   * with `code: 'queue-full'` instead of growing the queue further. Default:
    * unbounded.
    */
   maxQueueLength?: number;
@@ -72,8 +74,8 @@ export interface PoolStats {
 export interface Pool {
   /**
    * Compress one file through the pool (or the fallback path). Cancel it
-   * with `options.signal`. After `destroy()`, rejects at once with
-   * `kind: 'destroyed'`.
+   * with `options.signal`: it rejects with an `AbortError`, or the signal's
+   * own `reason`. After `destroy()`, rejects at once with `code: 'destroyed'`.
    */
   compress(source: File | Blob | string, options?: CompressOptions): Promise<CompressResult>;
   /**
@@ -96,9 +98,9 @@ export interface Pool {
    */
   cancel(id: string): void;
   /**
-   * Cancel every queued and in-flight job (they reject with
-   * `kind: 'aborted'`), then terminate all workers. For good: a later
-   * `compress()` rejects at once with `kind: 'destroyed'`, so create a new
+   * Cancel every queued and in-flight job (they reject with an
+   * `AbortError`, `kind: 'aborted'`), then terminate all workers. For good: a
+   * later `compress()` rejects at once with `code: 'destroyed'`, so create a new
    * pool instead, e.g. on each mount.
    */
   destroy(): void;

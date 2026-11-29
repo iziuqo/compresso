@@ -128,7 +128,7 @@ describe('correctness findings', () => {
         ]) {
           const error = await run(options);
           expect(error, JSON.stringify(options)).toBeInstanceOf(TypeError);
-          expect(error.message).toBe(message);
+          expect(error).toMatchObject({ code: 'invalid-option', message: `${message} (https://compresso.izaias.xyz/docs/errors#invalid-option)` });
         }
         // Clamped or ignored today, so still working in 1.x (RFC 0002's 2.0 list).
         for (const options of [{ quality: 80 }, { maxSizeMB: 0 }, { maxWidth: '32' }]) {

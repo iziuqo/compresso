@@ -2,9 +2,12 @@
  * The one place that reads `compress()` options (RFC 0002), shared by
  * `compress()` and the pool so both read them the same way: `undefined` and
  * `null` mean "use the default", and a value that would break the output
- * throws a `TypeError` naming the option, the value and what it accepts.
+ * throws a `TypeError` naming the option, the value and what it accepts,
+ * with `code: 'invalid-option'` (errors.js).
  * Values that are merely ignored or clamped today keep working in 1.x.
  */
+
+import { typeError } from './errors.js';
 
 /** Rejects 0, below 0, NaN and non-numbers; `Infinity` and numeric strings pass. */
 const ABOVE_ZERO = [(value) => !(value > 0), 'above 0'];
@@ -55,7 +58,7 @@ export function normalizeOptions(options, presets) {
     const [fallback, rejects, range] = OPTIONS[key];
     const value = (opts[key] = options?.[key] ?? presets?.[key] ?? fallback);
     if (value != null && rejects?.(value)) {
-      throw TypeError(`${key} must be ${range}, got ${value}`);
+      throw typeError('invalid-option', `${key} must be ${range}, got ${value}`);
     }
   }
   return opts;

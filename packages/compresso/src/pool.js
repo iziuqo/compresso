@@ -1,10 +1,14 @@
 import { compressBatch, oneAtATime } from './batch.js';
 import { compress as compressOne } from './compress.js';
 import { decodeHeicToBitmap } from './heic.js';
+import { errorData, fail, fromData } from './errors.js';
+import { abortError } from './host.js';
 import { ensureCapabilities } from './platform.js';
 import { normalizeOptions } from './options.js';
 import { probeDimensions } from './probe.js';
 import { detectFormat, resultFile } from './utils.js';
+
+export { CompressoError } from './errors.js';
 
 /**
  * A fixed pool of compression workers, for running many compressions in
@@ -76,12 +80,6 @@ export function createPool({ size, workerUrl, maxQueueLength = Infinity, timeout
   }
 }
 
-function poolError(message, kind) {
-  return Object.assign(new Error(message), { kind });
-}
-
-const cancelled = () => poolError('Compression cancelled', 'aborted');
-
 /**
  * The pool. Without workers (`reason` says why: none in this environment, or
  * none allowed to start) it has no slots and runs every job on the main
@@ -110,8 +108,8 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
     // native crash (onerror) or an undeserializable message (onmessageerror,
     // e.g. a worker that died mid-postMessage). Both are treated as fatal to
     // that worker — see crash.
-    worker.onerror = () => crash(slotFor(worker), 'Worker crashed unexpectedly');
-    worker.onmessageerror = () => crash(slotFor(worker), 'Worker sent an unreadable message');
+    worker.onerror = () => crash(slotFor(worker), 'crashed unexpectedly');
+    worker.onmessageerror = () => crash(slotFor(worker), 'sent an unreadable message');
     return worker;
   }
 
@@ -135,7 +133,7 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
    * pool is destroyed is cancelled.
    */
   const onMainThread = oneAtATime((file, options) => {
-    if (destroyed) throw cancelled();
+    if (destroyed) throw abortError();
     return compressOne(file, options);
   });
 
@@ -158,7 +156,7 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
       watch(slot, slots.length);
       return void decodeHeicToBitmap(msg.blob).then(
         (image) => worker.postMessage({ type: 'heic-decoded', id: msg.id, image }, [image]),
-        (err) => worker.postMessage({ type: 'heic-decoded', id: msg.id, message: err.message })
+        (err) => worker.postMessage({ type: 'heic-decoded', id: msg.id, error: errorData(err) })
       );
     }
     if (msg.type === 'progress') {
@@ -172,7 +170,7 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
     slot.task = null;
     crashesInARow = 0;
     if (msg.type === 'done') task.resolve(toResult(task.file, msg.result));
-    else task.reject(poolError(msg.message, msg.kind));
+    else task.reject(fromData(msg.error));
     pump();
   }
 
@@ -183,10 +181,10 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
     slot.worker.terminate();
   }
 
-  /** Crash or timeout: reject the in-flight job (if any), replace the worker. */
-  function failSlot(slot, kind, message) {
+  /** Crash or timeout: reject the in-flight job (if any) with `error`, replace the worker. */
+  function failSlot(slot, error) {
     if (!slot) return; // already replaced/cleared by a concurrent failure or destroy()
-    slot.task?.reject(poolError(message, kind));
+    slot.task?.reject(error);
     retire(slot);
     slot.task = null;
     slot.ready = false;
@@ -202,11 +200,12 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
    * A worker that crashes after loading rejects its own job and is
    * replaced, but only MAX_CRASH_REPLACEMENTS times in a row.
    */
-  function crash(slot, message) {
+  function crash(slot, what) {
     if (!slot) return;
     if (!slot.ready) return giveUp('worker-failed-to-load');
-    if (crashesInARow++ < MAX_CRASH_REPLACEMENTS) return failSlot(slot, 'generic', message);
-    slot.task?.reject(poolError(message, 'generic'));
+    const error = fail('worker-crashed', `Worker ${what}`);
+    if (crashesInARow++ < MAX_CRASH_REPLACEMENTS) return failSlot(slot, error);
+    slot.task?.reject(error);
     slot.task = null;
     giveUp('worker-crashed-repeatedly');
   }
@@ -227,7 +226,7 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
   function watch(slot, turns = 1) {
     clearTimeout(slot.timeoutHandle);
     if (timeoutMs !== Infinity) {
-      slot.timeoutHandle = setTimeout(() => failSlot(slot, 'timeout', 'Compression timed out'), Math.min(timeoutMs * slot.task.scale * turns, MAX_TIMER_MS));
+      slot.timeoutHandle = setTimeout(() => failSlot(slot, fail('timeout', 'Compression timed out')), Math.min(timeoutMs * slot.task.scale * turns, MAX_TIMER_MS));
     }
   }
 
@@ -246,7 +245,7 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
   function run(id, file, options) {
     return new Promise((resolve, reject) => {
       if (queue.length >= maxQueueLength) {
-        reject(poolError('Pool queue is full', 'queue-full'));
+        reject(fail('queue-full', 'Pool queue is full'));
         return;
       }
       const task = { id, file, options, scale: silenceScale(file?.size * PIXELS_PER_BYTE, options), resolve, reject };
@@ -273,28 +272,28 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
    * @deprecated Pass an AbortSignal as `signal` instead: the pool never
    * hands a caller a job's id, and a signal also stops a main-thread job.
    */
-  function cancel(id) {
+  function cancel(id, signal) {
     const i = queue.findIndex((t) => t.id === id);
     if (i >= 0) {
       const [task] = queue.splice(i, 1);
-      task.reject(cancelled());
+      task.reject(abortError(signal));
       return;
     }
     const slot = slots.find((s) => s.task?.id === id);
     if (!slot) return;
     slot.worker.postMessage({ type: 'abort', id });
     clearTimeout(slot.timeoutHandle);
-    slot.task.reject(cancelled());
+    slot.task.reject(abortError(signal));
     slot.task = null;
     pump();
   }
 
   function destroy() {
     destroyed = true;
-    for (const task of queue.splice(0)) task.reject(cancelled());
+    for (const task of queue.splice(0)) task.reject(abortError());
     for (const slot of slots) {
       retire(slot);
-      slot.task?.reject(cancelled());
+      slot.task?.reject(abortError());
     }
     slots.length = 0;
   }
@@ -310,18 +309,18 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
   // caller that reuses its options object can't change a job still waiting,
   // and a value that would break the output rejects here, before any work.
   async function compress(file, options) {
-    if (destroyed) throw poolError('Pool was destroyed', 'destroyed');
+    if (destroyed) throw fail('destroyed', 'Pool was destroyed');
     options = normalizeOptions(options);
     caps ??= await (capsPromise ??= ensureCapabilities());
     // destroy() came while this call waited for caps, as in a React
     // StrictMode mount, which destroys the first pool at once.
-    if (destroyed) throw cancelled();
+    if (destroyed) throw abortError();
     // SVG too: a worker can't decode it, and the main thread returns it as it is.
     if (reason || detectFormat(file || '') === 'svg') return onMainThread(file, options);
-    if (options.signal?.aborted) throw cancelled();
+    if (options.signal?.aborted) throw abortError(options.signal);
 
     const id = `job-${++seq}`;
-    const onAbort = () => cancel(id);
+    const onAbort = () => cancel(id, options.signal);
     options.signal?.addEventListener('abort', onAbort, { once: true });
     try {
       return await run(id, file, options);

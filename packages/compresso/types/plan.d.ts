@@ -76,7 +76,7 @@ export interface PhotoDecision<R> {
 }
 
 export interface PlanOptions {
-  /** Cancels between encodes; rejects with an error named 'AbortError'. */
+  /** Cancels between encodes; rejects with the signal's `reason`, as `fetch()` does, or an error named 'AbortError' when it gave none. */
   signal?: AbortSignal;
   /** Progress from 0 to 1. */
   onProgress?: (fraction: number) => void;

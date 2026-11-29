@@ -3,6 +3,7 @@
  * time) and the pool's (in parallel). Lives here once so the two take the
  * same input and report the same outcome per file.
  */
+import { typeError } from './errors.js';
 
 /**
  * `run`, one call at a time, in call order, each starting once the one
@@ -23,7 +24,7 @@ export function oneAtATime(run) {
  */
 export function compressBatch(files, options, onProgress, run) {
   if (files == null || typeof files === 'string' || !(files.length >= 0 || typeof files[Symbol.iterator] === 'function')) {
-    return Promise.reject(new TypeError('compressMany() expects an array or other iterable of files'));
+    return Promise.reject(typeError('invalid-source', 'compressMany() expects an array or other iterable of files'));
   }
   const list = Array.from(files);
   const progressByIndex = list.map(() => 0);
