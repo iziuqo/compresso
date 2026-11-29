@@ -132,7 +132,7 @@ except in Safari, which decodes it itself.
 | `maxHeight` | `number` | unbounded¹ | Max output height in px |
 | `format` | `string` | `'auto'` | `'jpeg'` \| `'png'` \| `'webp'` \| `'avif'` \| `'auto'` |
 | `maxSizeMB` | `number` | source size² | Target file size in MB: quality is lowered, then the size steps down; the result's `missedTarget` says when it's out of reach |
-| `maxInputPixels` | `number` | `100_000_000` | Max decodable input resolution (width × height). Guards against a crafted file declaring an enormous resolution from a tiny file. `Infinity` to disable |
+| `maxInputPixels` | `number` | `100_000_000` | Max decodable input resolution (width × height). Guards against a crafted file declaring an enormous resolution from a tiny file. 100 MP is about twice a 45 MP camera photo, so a 108 or 200 MP phone photo is refused with `kind: 'too-large'`: raise it to accept those, or `Infinity` to disable |
 | `onProgress` | `function` | — | Progress callback |
 | `signal` | `AbortSignal` | — | Cancel compression |
 
@@ -143,6 +143,17 @@ except in Safari, which decodes it itself.
 **Metadata:** a re-encoded image comes back without EXIF, GPS or camera details, turned upright
 first. One that comes back untouched (`kept: true`) is the original file, with all its metadata,
 GPS included: check `kept` if location data must not leave the device.
+
+**Colour:** output is sRGB. A wide-gamut photo, such as an iPhone's Display P3 one, is converted
+to sRGB as it is drawn, so its most saturated colours, the ones outside sRGB, are flattened to the
+nearest sRGB ones, and its colour profile is not carried over. A source that comes back untouched
+(`kept: true`) keeps its own profile.
+
+**Large photos:** the size of a JPEG, PNG, WebP, GIF or BMP is read from its header before it is
+decoded, so a file that claims more than `maxInputPixels` is refused without decoding it; HEIC,
+AVIF and URL sources are checked once decoded. A browser short of memory, as on a low-memory
+Android phone, can decode a large photo smaller than it is: `originalWidth` and `originalHeight`
+still give the file's own size, so the downscale shows.
 
 **Output formats:** `format: 'auto'` gives WebP in Chrome, Edge and Firefox, and JPEG in Safari,
 which can't encode WebP or AVIF; no browser tested encodes AVIF yet. Every format is proved by
@@ -335,6 +346,9 @@ Use `createPool()` from `compresso.js/pool` instead of calling `compress()` dire
 
 ### Does this need a server or backend?
 No. Everything runs client-side via the Canvas API — no servers, no API keys, no image ever leaves the browser until you upload the result yourself.
+
+### Can I run `compress()` in Node.js, jsdom or happy-dom?
+No. It needs a browser or Web Worker with a working canvas, and throws a clear error ("requires a browser or Web Worker environment with a canvas") where there is none: Node.js, server-side rendering, and DOM emulations such as jsdom and happy-dom, whose canvas has no 2D context. Test it in a real browser, for example with Vitest's browser mode. The planner (`compresso.js/plan`) has no DOM dependency and runs in Node.
 
 ## License
 

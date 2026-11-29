@@ -1,6 +1,7 @@
 /**
- * Cheap, header-only dimension sniff for JPEG/PNG/WebP — reads a small byte prefix
- * and returns declared dimensions without decoding a single pixel, so a crafted
+ * Cheap, header-only dimension sniff for JPEG/PNG/WebP/GIF/BMP — reads a small byte
+ * prefix (for JPEG, its segment headers up to the frame header) and returns
+ * declared dimensions without decoding a single pixel, so a crafted
  * file with a huge declared resolution can be rejected before the expensive full
  * decode (`createImageBitmap` / `new Image()`) even starts. A post-decode check
  * still exists as defense-in-depth and as the only guard for HEIC/AVIF/URL
@@ -9,10 +10,20 @@
  */
 
 const MAX_PROBE_BYTES = 65536;
+/**
+ * A JPEG's frame header can sit past the first window, behind a large EXIF,
+ * XMP or ICC segment (each up to 64 KB, an ICC profile split over several).
+ * The walk reads a further window wherever a segment runs past the last one,
+ * at most this many windows in all, however the file is crafted.
+ */
+const MAX_JPEG_WINDOWS = 64;
 
 export async function probeDimensions(blob) {
   const head = await bytes(blob, MAX_PROBE_BYTES);
-  return { png: probePng, jpeg: probeJpeg, webp: probeWebp }[formatOf(head)]?.(head) ?? null;
+  // BMP is probed, but otherwise unknown to the library, so `formatOf` leaves it out.
+  const format = formatOf(head) ?? (head[0] === 0x42 && head[1] === 0x4d ? 'bmp' : null); // "BM"
+  if (format === 'jpeg') return probeJpeg(blob, head);
+  return { png: probePng, webp: probeWebp, gif: probeGif, bmp: probeBmp }[format]?.(head) ?? null;
 }
 
 /**
@@ -46,17 +57,27 @@ export async function isAnimated(blob, format) {
   const b = await bytes(blob, format === 'gif' ? blob.size : 32);
   if (format === 'webp') return fourCC(b, 12) === 'VP8X' && (b[20] & 2) > 0;
   if (format === 'gif') {
-    // After the 13-byte header and the global colour table: extensions
-    // (0x21) and frames (0x2C), each ending in data sub-blocks, until the
-    // trailer (0x3B). https://www.w3.org/Graphics/GIF/spec-gif89a.txt
-    // A colour table, when the flag (0x80) is set, of 2 ** (n + 1) RGB entries.
-    const colours = (packed) => packed >> 7 && 6 << (packed & 7);
-    for (let o = 13 + colours(b[10]), frames = 0; o < b.length && b[o] !== 0x3b; o++) {
-      if (b[o] !== 0x2c) o += 2; // an extension: introducer, label
-      else if (++frames > 1) return true;
-      else o += 11 + colours(b[o + 9]); // a frame: descriptor, colour table, LZW code size
-      while (b[o]) o += b[o] + 1;
-    }
+    let frames = 0;
+    return someGifFrame(b, () => ++frames > 1);
+  }
+  return false;
+}
+
+/**
+ * Walks a GIF's blocks, calling `frame(offset)` at each frame's image
+ * descriptor until it returns true, and says whether one did. After the
+ * 13-byte header and the global colour table: extensions (0x21) and frames
+ * (0x2C), each ending in data sub-blocks, until the trailer (0x3B).
+ * https://www.w3.org/Graphics/GIF/spec-gif89a.txt
+ */
+function someGifFrame(b, frame) {
+  // A colour table, when the flag (0x80) is set, of 2 ** (n + 1) RGB entries.
+  const colours = (packed) => packed >> 7 && 6 << (packed & 7);
+  for (let o = 13 + colours(b[10]); o < b.length && b[o] !== 0x3b; o++) {
+    if (b[o] !== 0x2c) o += 2; // an extension: introducer, label
+    else if (frame(o)) return true;
+    else o += 11 + colours(b[o + 9]); // a frame: descriptor, colour table, LZW code size
+    while (b[o]) o += b[o] + 1;
   }
   return false;
 }
@@ -89,11 +110,21 @@ function probePng(b) {
 // JPEG: walk marker segments from the SOI (0xFFD8) looking for a Start-Of-Frame
 // marker (0xFFC0-0xFFCF, excluding the non-frame markers 0xC4/0xC8/0xCC), whose
 // payload starts with 1 byte precision, then height/width as big-endian uint16.
-function probeJpeg(b) {
-  let offset = 2;
-  while (offset + 4 <= b.length) {
-    if (b[offset] !== 0xff) { offset++; continue; } // stray fill byte
-    const marker = b[offset + 1];
+// `b` starts as the file's first window; past it, the walk reads a window
+// from wherever it has got to, up to MAX_JPEG_WINDOWS.
+async function probeJpeg(blob, b) {
+  // `start`: where the window `b` starts in the file.
+  for (let offset = 2, start = 0, windows = 1; ; ) {
+    const i = offset - start;
+    // A marker, its length and, for a frame header, the size after them: 9 bytes.
+    if (i + 9 > b.length) {
+      // The file's end (a truncated one, too), or the bound.
+      if (start + b.length >= blob.size || windows++ >= MAX_JPEG_WINDOWS) return null;
+      b = await bytes(blob.slice((start = offset)), MAX_PROBE_BYTES);
+      continue;
+    }
+    const marker = b[i + 1];
+    if (b[i] !== 0xff || marker === 0xff) { offset++; continue; } // a stray or fill byte
 
     // Markers with no length field: SOI/EOI, restart markers, TEM, stuffed 0xFF00.
     if (marker === 0xd8 || marker === 0xd9 || marker === 0x01 || marker === 0x00 ||
@@ -103,17 +134,37 @@ function probeJpeg(b) {
     }
 
     const isSOF = marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
-    if (isSOF) {
-      if (offset + 9 > b.length) return null; // truncated within our probe window
-      return { height: readUint16BE(b, offset + 5), width: readUint16BE(b, offset + 7) };
-    }
+    if (isSOF) return { height: readUint16BE(b, i + 5), width: readUint16BE(b, i + 7) };
 
     if (marker === 0xda) return null; // Start of Scan — no SOF found before pixel data
 
-    const segmentLength = readUint16BE(b, offset + 2); // includes these 2 length bytes
-    offset += 2 + segmentLength;
+    offset += 2 + readUint16BE(b, i + 2); // the length includes its own 2 bytes
   }
-  return null;
+}
+
+// GIF: the logical screen's width and height (little-endian uint16) at offset 6,
+// widened to the first frame's extent: browsers grow the image to fit a frame
+// that overflows the screen, so a tiny screen can't hide a huge frame.
+// Bytes past a truncated file's end read as 0, so need no bounds check.
+function probeGif(b) {
+  const size = { width: readUint16LE(b, 6), height: readUint16LE(b, 8) };
+  someGifFrame(b, (o) => {
+    // The descriptor: separator, then left, top, width, height.
+    size.width = Math.max(size.width, readUint16LE(b, o + 1) + readUint16LE(b, o + 5));
+    size.height = Math.max(size.height, readUint16LE(b, o + 3) + readUint16LE(b, o + 7));
+    return true;
+  });
+  return size;
+}
+
+// BMP: a 14-byte file header, then the DIB header, whose own size gives its
+// layout: 12 bytes (OS/2's BITMAPCOREHEADER) holds uint16 width and height,
+// every later layout int32s, where a negative height means rows run top-down.
+// https://learn.microsoft.com/windows/win32/gdi/bitmap-header-types
+function probeBmp(b) {
+  if (b.length < 26) return null;
+  if (readUint32LE(b, 14) === 12) return { width: readUint16LE(b, 18), height: readUint16LE(b, 20) };
+  return { width: Math.abs(readUint32LE(b, 18) | 0), height: Math.abs(readUint32LE(b, 22) | 0) };
 }
 
 // WebP: a RIFF/"WEBP" container, then one of three chunk layouts, each encoding

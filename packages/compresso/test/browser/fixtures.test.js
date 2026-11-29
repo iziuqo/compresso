@@ -3,6 +3,7 @@ import { compress } from '../../src/compress.js';
 import { FIXTURES, fixture, generatedImage } from './support/fixtures.js';
 import { decodeImage, expectHonestResult } from './support/honest.js';
 import { itTracked } from './support/known-bugs.js';
+import { bmpFlood, gifFlood, lateJpegFlood } from '../support/floods.js';
 
 /** Every committed fixture except the pixel flood, which must be refused (below). */
 const DECODABLE = Object.keys(FIXTURES).filter((file) => file !== 'pixel-flood.png');
@@ -43,6 +44,21 @@ describe('the committed corpus through compress(), every engine', () => {
   it('pixel-flood.png is refused before decode', async () => {
     await expect(compress(await fixture('pixel-flood.png'))).rejects.toMatchObject({ kind: 'too-large' });
   });
+
+  // Header-only files a real decode can't read: a `too-large` rejection, not a
+  // decode error, shows the header check refused them first (D6).
+  const floods = {
+    GIF: () => gifFlood(60000, 60000),
+    'GIF with a 1 × 1 screen': () => gifFlood(60000, 60000, { screen: [1, 1] }),
+    BMP: () => bmpFlood(20000, 20000),
+    'top-down BMP': () => bmpFlood(20000, -20000),
+    'JPEG with its frame header past 64 KB': () => lateJpegFlood(20000, 20000),
+  };
+  for (const [name, flood] of Object.entries(floods)) {
+    it(`a ${name} flood is refused before decode`, async () => {
+      await expect(compress(flood())).rejects.toMatchObject({ kind: 'too-large', message: expect.stringContaining('maxInputPixels') });
+    });
+  }
 });
 
 describe('generated large images', () => {
