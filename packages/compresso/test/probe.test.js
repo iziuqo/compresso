@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { isAnimated, probeDimensions, sniffFormat } from '../src/probe.js';
+import { isAnimated, isTruncated, probeDimensions, sniffFormat } from '../src/probe.js';
 
 const ASSETS_DIR = fileURLToPath(new URL('../../../_assets', import.meta.url));
 const hasCorpus = existsSync(ASSETS_DIR);
@@ -190,6 +190,36 @@ describe('isAnimated — more than one frame, read from headers (COR-16)', () =>
     await expect(isAnimated(new Blob([bytes.subarray(0, 40)]), 'gif')).resolves.toBe(false);
     await expect(isAnimated(new Blob([bytes.subarray(0, 6)]), 'gif')).resolves.toBe(false);
     await expect(isAnimated(new Blob([]), 'png')).resolves.toBe(false);
+  });
+});
+
+describe('isTruncated — a file that stops before its end (COR-07)', () => {
+  const fixture = (name) => new Uint8Array(readFileSync(new URL(`fixtures/${name}`, import.meta.url)));
+  const truncated = (...parts) => isTruncated(new Blob(parts));
+  const COMPLETE = ['photo.jpg', 'photo-gps.jpg', 'orientation-6.jpg', 'sample.png', 'animated.png', 'photo-gps.webp', 'sample.avif', 'photo.gif', 'vector.svg'];
+
+  it('passes every complete fixture', async () => {
+    for (const name of COMPLETE) await expect(truncated(fixture(name)), name).resolves.toBe(false);
+  });
+
+  it('refuses the truncated JPEG fixture, and JPEG, PNG and WebP cut anywhere after their header', async () => {
+    await expect(truncated(fixture('photo-truncated.jpg'))).resolves.toBe(true);
+    for (const name of ['photo.jpg', 'sample.png', 'photo-gps.webp']) {
+      const bytes = fixture(name);
+      for (const share of [0.1, 0.5, 0.99]) {
+        await expect(truncated(bytes.subarray(0, Math.floor(bytes.length * share))), `${name} at ${share}`).resolves.toBe(true);
+      }
+    }
+  });
+
+  it('passes a JPEG with data after its EOI, as a Motion Photo carries its video', async () => {
+    const video = new Uint8Array(200_000).map((_, i) => (i * 31) % 251);
+    await expect(truncated(fixture('photo.jpg'), video)).resolves.toBe(false);
+  });
+
+  it('leaves bytes it cannot walk to the decoder', async () => {
+    await expect(truncated(new Uint8Array([0xff, 0xd8, 0x00, 0x00, 0x00, 0x00]))).resolves.toBe(false);
+    await expect(truncated(new Uint8Array(512).fill(7))).resolves.toBe(false);
   });
 });
 

@@ -604,7 +604,7 @@ It's almost always a missing `'unsafe-eval'` in `script-src` or `blob:` in `work
 
 Compresso's 5 KB core uses the browser's native Canvas API — no WASM, no heavy codecs, no server round-trips. (The one exception: HEIC/HEIF input on non-Safari browsers loads the optional `heic-to` decoder on demand.)
 
-1. **Load** — decode the image (an `<img>` element on the page, an `ImageBitmap` in a worker)
+1. **Load** — decode the image to an `ImageBitmap`, upright from its EXIF orientation, the same way on the page and in a worker (an `<img>` only for SVG, and in browsers too old to orient a bitmap); a truncated file is refused
 2. **Resize** — compute target dimensions (preserving aspect ratio), with step-down resizing for quality
 3. **Compress** — draw to `<canvas>`, export as the target format at the chosen quality
 4. **Fit** — with a max size, search for the highest quality that fits, and step the size down when none does; without one, keep the source when the encode isn't smaller
