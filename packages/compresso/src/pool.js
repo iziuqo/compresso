@@ -1,6 +1,7 @@
-import { compress as compressOne, DEFAULT_MAX_INPUT_PIXELS } from './compress.js';
+import { compress as compressOne } from './compress.js';
 import { decodeHeicToBitmap } from './heic.js';
 import { ensureCapabilities } from './platform.js';
+import { normalizeOptions } from './options.js';
 import { probeDimensions } from './probe.js';
 import { detectFormat, resultFile } from './utils.js';
 
@@ -34,7 +35,6 @@ const MAX_TIMER_MS = 2 ** 31 - 1;
 /** Replacements for workers that crash one after another, before the pool gives up on workers. */
 const MAX_CRASH_REPLACEMENTS = 2;
 const DEFAULT_WORKER_URL = new URL('./worker.js', import.meta.url);
-const PARAM_KEYS = ['quality', 'format', 'maxWidth', 'maxHeight', 'maxSizeMB', 'maxInputPixels', 'backgroundColor'];
 
 export function isPoolSupported() {
   return typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined';
@@ -240,9 +240,9 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
       const task = queue.shift();
       slot.task = task;
       watch(slot);
-      slot.worker.postMessage({
-        type: 'run', id: task.id, file: task.file, params: paramsFor(task.options), caps,
-      });
+      // The options a worker can be sent: a signal and a callback can't cross.
+      const { signal, onProgress, ...params } = task.options;
+      slot.worker.postMessage({ type: 'run', id: task.id, file: task.file, params, caps });
     }
   }
 
@@ -305,9 +305,11 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
     };
   }
 
-  // `{ ...options }`: a copy, taken at the call, so a caller that reuses its
-  // options object can't change a job that is still waiting.
-  async function compress(file, { ...options } = {}) {
+  // Read once, at the call, as compress() reads them (RFC 0002): a copy, so a
+  // caller that reuses its options object can't change a job still waiting,
+  // and a value that would break the output rejects here, before any work.
+  async function compress(file, options) {
+    options = normalizeOptions(options);
     caps ??= await (capsPromise ??= ensureCapabilities());
     // SVG too: a worker can't decode it, and the main thread returns it as it is.
     if (reason || detectFormat(file || '') === 'svg') return onMainThread(file, options);
@@ -341,13 +343,7 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
  * a crafted header can't stretch the watchdog to hours.
  */
 const silenceScale = (pixels, options) =>
-  Math.max(1, Math.min(pixels, options.maxInputPixels ?? DEFAULT_MAX_INPUT_PIXELS) / PIXELS_PER_TIMEOUT || 1);
-
-function paramsFor(options) {
-  const params = {};
-  for (const key of PARAM_KEYS) if (options[key] !== undefined) params[key] = options[key];
-  return params;
-}
+  Math.max(1, Math.min(pixels, options.maxInputPixels) / PIXELS_PER_TIMEOUT || 1);
 
 /**
  * worker.js deliberately omits `url`/`file` from its `done` message (a

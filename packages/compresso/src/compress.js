@@ -3,32 +3,10 @@ import { decode, encode, ensureCapabilities } from './platform.js';
 import { calculateDimensions, renderToCanvas } from './resize.js';
 import { isAnimated, probeDimensions, sniffFormat } from './probe.js';
 import { planPhoto } from './plan.js';
+import { throwIfAborted } from './host.js';
 import { assertBrowserEnvironment } from './environment.js';
 import { decodeHeicToBitmap } from './heic.js';
-
-/**
- * Ceiling on decodable input resolution (width × height). A crafted file can
- * declare pixel dimensions that make the browser attempt an enormous allocation
- * from a tiny number of bytes — a "pixel flood," the image analogue of a
- * decompression bomb. Checked both before and after decode (see `compress()`):
- * before, cheaply, for JPEG/PNG/WebP; after, for every format, as the only guard
- * for HEIC/AVIF/URL sources and as defense-in-depth otherwise. 100 MP is roughly
- * 4× a 45 MP full-frame camera photo — generous enough that no real photo trips
- * it, bounded enough to cap worst-case decode memory. Pass `maxInputPixels:
- * Infinity` to disable.
- */
-export const DEFAULT_MAX_INPUT_PIXELS = 100_000_000;
-
-// The defaults compress() reads from `opts`. `maxWidth` and `maxHeight` are
-// read from the caller's own options, where unset differs from `Infinity`;
-// `signal` and `onProgress` are optional.
-const DEFAULTS = {
-  quality: 0.8,
-  format: 'auto',
-  maxSizeMB: Infinity,
-  maxInputPixels: DEFAULT_MAX_INPUT_PIXELS,
-  backgroundColor: '#ffffff',
-};
+import { normalizeOptions } from './options.js';
 
 /**
  * Default long-edge cap (px), applied only when auto-format selection falls back to
@@ -71,10 +49,11 @@ export const compress = (source, options) => compressWithHeicDecoder(decodeHeicT
  * passed in: `heic-to` on the page, a request to the page in a pool worker,
  * so the worker's own bundle never reaches the codec.
  */
-export async function compressWithHeicDecoder(decodeHeic, source, options = {}) {
+export async function compressWithHeicDecoder(decodeHeic, source, options) {
   assertBrowserEnvironment();
 
-  const opts = { ...DEFAULTS, ...options };
+  // Checked before any work: a value that would break the output throws.
+  const opts = normalizeOptions(options);
   throwIfAborted(opts.signal);
 
   // Resolve encode capabilities before choosing a format. On the main thread this
@@ -128,12 +107,13 @@ export async function compressWithHeicDecoder(decodeHeic, source, options = {}) 
 
   report(opts, 0.3, 'resizing');
   // Cap only when auto-format had to fall back to JPEG (the browser can't encode
-  // WebP/AVIF — Safari) and the caller constrained neither axis. Read from raw
-  // `options` so an unset axis differs from an explicit `Infinity`. The limit is
-  // the larger of the default cap and the long edge that keeps the short edge at
+  // WebP/AVIF — Safari) and the caller constrained neither axis. Unset,
+  // `null` or `undefined` differs from an explicit `Infinity`: neither axis
+  // has a default in opts (see options.js). The limit is the larger of the
+  // default cap and the long edge that keeps the short edge at
   // DEFAULT_MIN_SHORT_EDGE, at most DEFAULT_MAX_FLOORED_EDGE (`|| 0`: a 0 × 0
   // decode gives NaN). It reaches the planner as its long-edge limit.
-  const noExplicitCaps = options.maxWidth == null && options.maxHeight == null;
+  const noExplicitCaps = opts.maxWidth == null && opts.maxHeight == null;
   const flooredEdge = (DEFAULT_MIN_SHORT_EDGE * Math.max(originalWidth, originalHeight)) / Math.min(originalWidth, originalHeight);
   const cap = noExplicitCaps && opts.format === 'auto' && format === 'jpeg'
     ? Math.max(DEFAULT_MAX_DIMENSION, Math.min(DEFAULT_MAX_FLOORED_EDGE, flooredEdge) || 0)
@@ -152,8 +132,8 @@ export async function compressWithHeicDecoder(decodeHeic, source, options = {}) 
         ({ width, height } = calculateDimensions(
           originalWidth,
           originalHeight,
-          Math.min(options.maxWidth ?? Infinity, edge),
-          Math.min(options.maxHeight ?? Infinity, edge)
+          Math.min(opts.maxWidth ?? Infinity, edge),
+          Math.min(opts.maxHeight ?? Infinity, edge)
         ));
         canvas = renderToCanvas(image, originalWidth, originalHeight, width, height, bgColor);
         if (canvas) break;
@@ -234,14 +214,10 @@ export async function compressWithHeicDecoder(decodeHeic, source, options = {}) 
   };
 }
 
-function throwIfAborted(signal) {
-  if (signal?.aborted) throw new DOMException('Compression aborted', 'AbortError');
+function report(opts, progress, stage) {
+  opts.onProgress?.({ progress, stage });
 }
 
 function tooLargeError() {
   return Object.assign(new Error('Image exceeds the maximum decodable size'), { kind: 'too-large' });
-}
-
-function report(opts, progress, stage) {
-  opts.onProgress?.({ progress, stage });
 }

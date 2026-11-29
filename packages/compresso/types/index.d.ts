@@ -1,8 +1,21 @@
+/**
+ * Options for `compress()` and the pool, read the same way on both (RFC 0002).
+ * `undefined` and `null` mean "use the default", for every option. A value
+ * that would break the output (a size of 0 or below, `NaN`, a quality or
+ * format of the wrong type) rejects with a `TypeError` naming the option, the
+ * value and what it accepts.
+ */
 export interface CompressOptions {
-  /** Output quality from 0 to 1. Default: 0.8 */
+  /**
+   * Output quality, from 0 (smallest) to 1 (best), for JPEG, WebP and AVIF;
+   * PNG ignores it. Values outside 0 to 1 are clamped to 0.01 to 1. Not a
+   * number: `TypeError`. Default: 0.8.
+   */
   quality?: number;
   /**
-   * Maximum output width in pixels. Default: unbounded, except when neither
+   * Maximum output width, in pixels, above 0; `Infinity` for no limit.
+   * Output keeps its aspect ratio and is never upscaled. 0, below 0 or not a
+   * number: `TypeError`. Default: unbounded, except when neither
    * `maxWidth` nor `maxHeight` is set AND the browser can't encode WebP/AVIF (so
    * auto-format falls back to JPEG, e.g. Safari) — then output is capped to a
    * 2048px long edge to avoid a bloated re-encode, though never below a 720px
@@ -11,16 +24,14 @@ export interface CompressOptions {
    */
   maxWidth?: number;
   /**
-   * Maximum output height in pixels. Default: unbounded, except when neither
-   * `maxWidth` nor `maxHeight` is set AND the browser can't encode WebP/AVIF (so
-   * auto-format falls back to JPEG, e.g. Safari) — then output is capped to a
-   * 2048px long edge to avoid a bloated re-encode, though never below a 720px
-   * short edge for shapes up to 32:1, so a long screenshot stays readable. Pass
-   * `Infinity` to never cap.
+   * Maximum output height, in pixels, above 0; `Infinity` for no limit.
+   * Same rules and default as `maxWidth`.
    */
   maxHeight?: number;
   /**
-   * Output format. Default: 'auto', the best this browser can encode, which
+   * Output format: `'jpeg'` (or `'jpg'`), `'png'`, `'webp'`, `'avif'` or
+   * `'auto'`, in any case. Not a string: `TypeError`. Default: 'auto', the
+   * best this browser can encode, which
    * never returns a bigger file. An explicit format is always honoured, even
    * when the file grows (`savings` is then negative), except that a source
    * already in that format is kept when re-encoding can't shrink it (PNG
@@ -33,27 +44,35 @@ export interface CompressOptions {
    */
   format?: 'jpeg' | 'png' | 'webp' | 'avif' | 'auto';
   /**
-   * Target output file size in MB. Quality is lowered to meet it (four
-   * encodes at most per size), then, if quality alone can't, the long edge
+   * Target output file size, in MB (1 MB = 1,048,576 bytes), above 0.
+   * Quality is lowered to meet it (four encodes at most per size), then, if quality alone can't, the long edge
    * steps down, to 480 px at the least. When even that misses, the result is
    * the smallest file made and `missedTarget` is `true`. Lossy output is
-   * additionally never larger than the source. Default: source size.
+   * additionally never larger than the source. 0 or below means no target.
+   * Default: `Infinity`, no target (output is still never larger than the
+   * source, except for an explicit format or PNG).
    */
   maxSizeMB?: number;
   /**
-   * Maximum decodable input resolution, in total pixels (width × height). Guards
-   * against a crafted file declaring an enormous resolution from a tiny number of
-   * bytes. Default: 100,000,000 (100 MP — well above any real camera photo). Pass
+   * Maximum decodable input resolution, in total pixels (width × height), above
+   * 0. Guards against a crafted file declaring an enormous resolution from a
+   * tiny number of bytes; a larger image rejects with `kind: 'too-large'`.
+   * 0, below 0 or not a number: `TypeError`. Default: 100,000,000 (100 MP —
+   * well above any real camera photo), also for `undefined` and `null`. Pass
    * `Infinity` to disable.
    */
   maxInputPixels?: number;
-  /** Background color for JPEG conversion. Default: '#ffffff' */
+  /**
+   * Background for transparent pixels when the output is JPEG, which has no
+   * transparency: any CSS color string. Other formats keep transparency.
+   * Default: '#ffffff' (white).
+   */
   backgroundColor?: string;
   /** @deprecated No-op — aspect ratio is always preserved when resizing. */
   preserveAspectRatio?: boolean;
-  /** AbortSignal to cancel compression */
+  /** Cancels the compression: it rejects with an `AbortError`. Default: none. */
   signal?: AbortSignal;
-  /** Progress callback */
+  /** Called as the compression goes, with progress from 0 to 1. Default: none. */
   onProgress?: (event: ProgressEvent) => void;
 }
 
@@ -167,7 +186,8 @@ export function compressMultiple(
 ): Promise<CompressResult[]>;
 
 /**
- * Create a reusable compressor with preset defaults.
+ * Create a reusable compressor with preset defaults. A call's own options
+ * win, except where they are `undefined` or `null`, which keep the preset.
  */
 export function createCompressor(defaults?: CompressOptions): {
   compress: (
