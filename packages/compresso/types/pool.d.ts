@@ -1,6 +1,7 @@
-import type { BatchSource, CompressManyResult, CompressOptions, CompressResult, MultiProgressEvent } from './index';
+import type { BatchSource, CompressManyResult, CompressOptions, CompressResult, ErrorKind, MultiProgressEvent } from './index';
 
-export type { BatchSource, CompressManyResult, ErrorKind } from './index';
+// Re-exported from the one import above, so the pool's types still resolve './index' once (D1 adds its extension).
+export type { BatchSource, CompressManyResult, ErrorKind };
 
 /** Options for `createPool()`. All optional — sensible defaults apply. */
 export interface PoolOptions {
