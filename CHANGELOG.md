@@ -6,6 +6,26 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ## [Unreleased]
 
+### Fixed
+- **An option set to `undefined` or `null` gets its default, on every path**
+  ([RFC 0002](rfcs/0002-one-place-that-reads-options.md)). `compress()` and
+  the pool now read options in one place. Before, `{ maxInputPixels: undefined }`
+  turned the pixel-flood guard off on the main thread, `{ format: undefined }`
+  threw, `{ backgroundColor: undefined }` gave JPEG a black background, and
+  in the pool `{ maxInputPixels: null }` refused every file. A
+  `createCompressor()` call's `undefined` now keeps the preset, too. Only an
+  explicit `maxInputPixels: Infinity` turns the guard off.
+
+### Changed
+- **A value that would break the output rejects with a `TypeError`** naming
+  the option, the value and what it accepts, before any work:
+  `maxWidth`, `maxHeight` or `maxInputPixels` of 0, below 0 or not a number
+  (it gave a 1 × 1 image, refused every file, or turned the guard off), a
+  `quality` that isn't a number, a `format` that isn't a string. Values merely
+  clamped or ignored today, such as `quality: 80`, keep working in 1.x; the
+  RFC lists them for 2.0. Every option's type docs now give its unit, range
+  and default.
+
 ## [1.1.0-beta.2] — 2026-11-15
 
 Beta on the `next` tag (`npm i compresso.js@next`); `latest` stays 1.0.3.
