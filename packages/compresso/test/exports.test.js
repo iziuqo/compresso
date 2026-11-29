@@ -17,7 +17,7 @@ const surface = (entry) => Object.fromEntries(
 
 /**
  * The public API, entry by entry. A 1.x release may only add to this list
- * (the quality plan's "nothing breaks" rule): a removal or rename fails here
+ * (semver: nothing a 1.x user imports may break): a removal or rename fails here
  * and needs a 2.0. Update it in the same pull request that adds an export.
  */
 describe('public API snapshot', () => {

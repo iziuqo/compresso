@@ -1,85 +1,100 @@
-# Contributing to Compresso
+# Contributing to compresso.js
 
-Thank you for considering a contribution to Compresso! This project exists to make image uploads easier for everyone — especially users who shouldn't have to think about file formats and compression.
+Thank you for helping! compresso.js makes image uploads easier for people who
+shouldn't have to think about file formats and compression. This page is
+everything you need for a first pull request. Using an AI coding agent? Point it
+at [AGENTS.md](AGENTS.md), which says the same in fewer words.
 
-Using an AI coding agent? Point it at [AGENTS.md](AGENTS.md).
+## 1. Set up
 
-## Getting Started
-
-1. Fork and clone the repository
-2. Install dependencies: `npm install`
-3. Build the library: `npm run build:lib`
-4. Rebuild the library on every change: `npm run dev`
-
-## Project Structure
-
-```
-compresso/
-├── packages/compresso/    # The npm library
-│   ├── src/               # Library source code
-│   ├── types/             # TypeScript declarations
-│   ├── test/              # Unit tests (Node) + test/browser/ (Playwright)
-│   └── dist/              # Built output (generated)
-├── examples/              # Framework integration examples
-├── benchmark/             # Public benchmark image corpus (see benchmark/README.md)
-└── _articles/             # Research papers
-```
-
-## Development Workflow
-
-### Library
+You need Node 20 or 22. Fork the repository, clone your fork, then:
 
 ```bash
-npm run build:lib         # Build the library
-npm run test:lib          # Unit tests (plain Node — pure logic, no browser needed)
-npm run test:lib:browser  # Integration tests in real Chromium/Firefox/WebKit via Playwright
-npm run test:lib:coverage # Unit + Chromium coverage, held at or above its thresholds
-npm run test:lib:dist     # The browser suite against the build (run build:lib first)
-npm run test:lib:bundlers # The packed tarball in seven bundler apps (see test/bundlers/README.md)
-npm run test:lib:lab      # The device lab page in Chromium, Firefox and WebKit; CI adds iPhone Safari (see lab/README.md)
-npm run test:types        # Type-check the declarations against documented usage and every README snippet
-npm run size:lib          # Check the built bundle against its size-limit budget
+npm ci                    # install exactly what the lockfile says
+npm run build:lib         # build the library once
+npm run test:lib          # unit tests, plain Node, a few seconds
 ```
 
-Run tests through these scripts: a bare `vitest run` runs every project, and `dist` and
-`bundlers` fail without a build (and, for `bundlers`, `npm ci --prefix test/bundlers`).
+`npm run dev` rebuilds on every save. Browser tests need Playwright's browsers
+once per machine: `cd packages/compresso && npx playwright install chromium firefox webkit`.
 
-`test:lib:browser` needs Playwright's browsers installed once per machine:
-`npx playwright install chromium firefox webkit` (run inside `packages/compresso`).
+## 2. Find your way around
 
-Unit tests cover pure logic (byte parsing, dimension math, format tables) and run in
-plain Node. Browser tests cover anything that touches real image decode/encode —
-Node has no implementation of `Image`/`createImageBitmap`/`OffscreenCanvas` at all, so
-those can only be tested in an actual engine. See `packages/compresso/test/browser/README.md`
-for how the two suites relate, and how the personal-photo corpus at `_assets/`
-(gitignored, local-only) adds optional extra coverage on top of the committed fixtures.
+```
+packages/compresso/
+├── src/       the library (plain JavaScript)
+├── types/     the TypeScript declarations, written by hand
+├── test/      unit tests (Node) and test/browser/ (real browsers)
+└── dist/      the build (generated, never edit)
+examples/      framework examples
+benchmark/     the public image corpus
+rfcs/          design proposals for bigger changes
+```
 
-## Pull Request Guidelines
+Unit tests cover pure logic (byte parsing, sizes, format tables). Anything that
+decodes or encodes an image needs a real browser, because Node has no `Image`,
+`createImageBitmap` or `OffscreenCanvas`; see
+[test/browser/README.md](packages/compresso/test/browser/README.md).
 
-- Keep PRs focused — one feature or fix per PR
-- Add TypeScript types for any new API surface
-- Update documentation if you change the API
-- Run `npm run test:lib` and `npm run test:lib:browser` when touching compression
-  logic — CI runs both (Chromium, Firefox, and WebKit) plus a bundle-size check on
-  every push, but catching a regression locally first is faster for everyone
-- A pull request can merge once the `ci-ok` check passes: it waits for every job in
-  `.github/workflows/ci.yml` and fails if any of them failed. A new job goes in its
-  `needs` list, or `ci-ok` fails and names it. A job skipped by an `if:` counts as not
-  passed, so a job that should not gate a pull request belongs in another workflow
-- Write clear commit messages
+## 3. Make the change
 
-## Reporting Issues
+1. For anything bigger than a small fix, open an issue first so we can agree on
+   the approach. A change to the public API or its behaviour starts as an RFC
+   in [`rfcs/`](rfcs/).
+2. Make one branch per change, from `main`.
+3. Add a test for every behaviour you change.
+4. Follow the documentation standard below.
+5. Run the checks for the part you touched:
 
-- Use the issue templates on GitHub
-- Include browser version and OS when reporting bugs
-- Include a minimal reproduction if possible
+```bash
+npm run test:lib          # unit tests
+npm run test:lib:browser  # Chromium, Firefox and WebKit
+npm run test:types        # the declarations and every README snippet compile
+npm run size:lib          # the build stays inside its size budget
+```
 
-## Code Style
+Always run checks through these scripts. Others exist for the build, the
+bundlers and the device lab (`npm run` lists them); CI runs all of them.
 
-- Plain JavaScript (no TypeScript in the library source — types are maintained separately)
-- No comments unless the "why" is non-obvious
-- Prefer simplicity over abstraction
+## 4. The documentation standard
+
+Code is read far more often than it is written, by people and by AI answers
+quoting the README. Every pull request meets these rules:
+
+- **A new file starts with a short comment** saying what it does and why it
+  exists. Add one to an older file when you change it.
+- **Comments explain why, not what.** Give the reason inline, in plain words. A
+  reference must be one any reader can open: a public issue, pull request, RFC,
+  spec or browser bug. Never cite private notes or internal plans.
+- **Names say exactly what things are.** `jpeg`, not `jpg`; `maxInputPixels`,
+  not `limit`.
+- **Public API is documented in three places:** the JSDoc in `types/`, the
+  README section for it, and a line in [CHANGELOG.md](CHANGELOG.md) under
+  `[Unreleased]`, written for users ("Added", "Changed", "Fixed").
+- **Every number has a source.** A size, a speed or a percentage in the docs
+  comes from a test, the benchmark or a linked source. If it is an example, say
+  so.
+- **Answers come first.** A README or FAQ section opens with the direct
+  answer, then the detail, so it stays accurate when quoted on its own.
+- **Remove what is no longer true.** Dead code, stale comments and outdated docs
+  go in the same pull request.
+
+## 5. Open the pull request
+
+- Fill in the template: what, why, how to test.
+- Keep it to one change. It is squash-merged, so the title becomes the commit
+  message: write it as plain words ("Keep EXIF orientation in workers").
+- It merges once the `ci-ok` check passes and a code owner approves. `ci-ok`
+  waits for every job in `.github/workflows/ci.yml`; a new job goes in its
+  `needs` list.
+
+## Reporting bugs
+
+Use the issue templates. Include the compresso.js version, browser and OS, and
+the smallest file or code that shows the problem. Security problems go by
+email instead: see [SECURITY.md](SECURITY.md).
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under the MIT License.
+By contributing, you agree that your contributions are licensed under the
+[MIT License](LICENSE).
