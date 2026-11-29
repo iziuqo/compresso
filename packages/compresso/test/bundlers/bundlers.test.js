@@ -30,6 +30,12 @@ const CHECKS = MATRIX.slice(2, -1);
 const CHECK_TIMEOUT_MS = 20_000;
 const itTracked = tracked(it, 'chromium');
 const WINDOWS = process.platform === 'win32';
+/**
+ * attw's one expected finding: the pool is ESM-only, by design (module
+ * workers and `import.meta.url`), so `require()` reaches it only where Node
+ * can require ESM, and the README says so.
+ */
+const POOL_IS_ESM_ONLY = 'CJSResolvesToESM ./pool node16-cjs';
 
 /** The line of an error (or a build's output) that says what went wrong. */
 function reason(error) {
@@ -39,9 +45,10 @@ function reason(error) {
 
 /**
  * A bundler's advice that a chunk is large, which the app's own HEIC codec
- * is (about 3 MB), and its closing tally. Any other warning is reported.
+ * is (about 3 MB), and its closing tally: esbuild marks a large file in its
+ * summary with a trailing ⚠️. Any other warning is reported.
  */
-const SIZE_ADVICE = /chunks are larger than|chunkSizeWarningLimit|code-split the application|codeSplitting|asset size limit|entrypoint size limit|performance recommendations|compiled with \d+ warning|(⚠️|‼)\s+[\d.]+ [kM]?B\b/i;
+const SIZE_ADVICE = /chunks are larger than|chunkSizeWarningLimit|code-split the application|codeSplitting|asset size limit|entrypoint size limit|performance recommendations|compiled with \d+ warning|(⚠️|‼)\s+[\d.]+ [kM]?B\b|\b[\d.]+[kM]?B\s+⚠️/i;
 /** Terminal colour codes, which a CI runner's bundlers print. */
 const COLOUR_CODES = /\x1b\[[\d;]*m/g;
 /** The name the HEIC codec gives its WebAssembly, found in every copy of it. */
@@ -143,6 +150,7 @@ describe('the packed tarball', () => {
     const problems = result.problems
       .map((p) => [p.kind, p.entrypoint ?? (p.typesFileName ?? p.fileName)?.replace('/node_modules/compresso.js/', ''), p.resolutionKind]
         .filter(Boolean).join(' '))
+      .filter((problem) => problem !== POOL_IS_ESM_ONLY)
       .sort();
     expect(problems, 'attw problems').toEqual([]);
   });
