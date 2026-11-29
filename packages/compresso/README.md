@@ -162,11 +162,9 @@ import { createPool } from 'compresso.js/pool';
 const input = document.querySelector('input[type="file"]');
 const pool = createPool();
 
-// input.files is a FileList; compressMany() takes an array.
-const files = [...input.files];
-
+// compressMany() takes input.files as it is: a FileList, an array or any iterable.
 // Files run in parallel and finish in any order, so report the whole batch.
-const results = await pool.compressMany(files, { quality: 0.8, format: 'auto' }, (event) => {
+const results = await pool.compressMany(input.files, { quality: 0.8, format: 'auto' }, (event) => {
   console.log(`${Math.round(event.overallProgress * 100)}% of ${event.totalFiles} files`);
 });
 
@@ -181,7 +179,34 @@ pool.destroy(); // stop the workers once you're done with the pool, e.g. on unmo
 
 `compressMany()` never rejects for an individual file's failure — the returned array is
 `Promise.allSettled`-shaped, one entry per input file, in input order. Only a caller error (e.g.
-passing something that isn't an array) rejects the call itself.
+passing a single file, or anything else that isn't a list of files) rejects the call itself. The
+main entry has the same `compressMany()`, which runs the files one at a time on the main thread:
+`import { compressMany } from 'compresso.js'`.
+
+To cancel, pass an `AbortSignal` as `signal`: the job rejects with `kind: 'aborted'`, and in a
+batch one signal cancels every file still to finish. It works on workers and on the main thread
+alike.
+
+`destroy()` is for good. The jobs still waiting or running then reject with `kind: 'aborted'`, and
+any later `compress()` or `compressMany()` on that pool rejects at once with `kind: 'destroyed'`,
+so no promise is left pending. Create the pool where it is used and destroy it on the way out:
+under React StrictMode, which runs an effect, cleans it up and runs it again, each run gets its
+own pool.
+
+```js
+import { createPool } from 'compresso.js/pool';
+
+// The body of a React effect, say: it returns its cleanup.
+function compressOnMount(files, onDone) {
+  const pool = createPool();
+  const controller = new AbortController();
+  pool.compressMany(files, { signal: controller.signal }).then(onDone);
+  return () => {
+    controller.abort(); // the batch settles, its files with kind: 'aborted'
+    pool.destroy();
+  };
+}
+```
 
 `createPool()` never throws for lack of `Worker`/`OffscreenCanvas` support, or when a page's CSP
 blocks worker construction — it silently falls back to a correct, serial, main-thread
@@ -198,10 +223,10 @@ the pool itself works correctly either way. Every `compress()` option, including
 | `createPool(options?)` | Creates a pool. See options below. |
 | `isPoolSupported()` | `true` if this environment can run a real worker pool (`Worker` + `OffscreenCanvas`). |
 | `defaultPoolSize()` | The worker count `createPool()` uses when `size` isn't set — CPU cores, capped at 8, further capped on detected low-memory devices. |
-| `pool.compress(file, options?)` | Compress one file. Same `options` as `compress()`. |
-| `pool.compressMany(files, options?, onProgress?)` | Compress many files. See above. |
-| `pool.cancel(id)` | Cancel a queued or in-flight job by id. No-op for an unknown id. |
-| `pool.destroy()` | Cancel every queued and in-flight job, then terminate all workers. |
+| `pool.compress(file, options?)` | Compress one file. Same `options` as `compress()`; `signal` cancels it. |
+| `pool.compressMany(files, options?, onProgress?)` | Compress many files: a `FileList`, an array or any iterable. See above. |
+| `pool.cancel(id)` | Deprecated: the pool never hands out a job's id. Pass an `AbortSignal` as `signal` instead. Still accepted, so existing code keeps working. |
+| `pool.destroy()` | Cancel every queued and in-flight job (`kind: 'aborted'`), then terminate all workers. For good: later calls reject at once with `kind: 'destroyed'`. |
 | `pool.stats()` | `{ size, busy, queued, recoveries, mode, reason }` — a snapshot of the pool's current load. `recoveries` counts workers replaced after a crash or timeout; a nonzero value is a real, actionable signal for a bug report. `mode` is `'workers'` or `'main-thread'`, and `reason` says why a pool runs on the main thread (`'workers-unsupported'`, `'worker-blocked'`, `'worker-failed-to-load'` or `'worker-crashed-repeatedly'`), or is `null` while it uses workers. |
 
 `createPool(options)`:

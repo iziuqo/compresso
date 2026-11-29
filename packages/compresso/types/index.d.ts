@@ -70,7 +70,12 @@ export interface CompressOptions {
   backgroundColor?: string;
   /** @deprecated No-op — aspect ratio is always preserved when resizing. */
   preserveAspectRatio?: boolean;
-  /** Cancels the compression: it rejects with an `AbortError`. Default: none. */
+  /**
+   * Cancels the compression when aborted: the promise rejects with an
+   * `AbortError` (`kind: 'aborted'`). In a batch (`compressMany()`), one
+   * signal cancels every file still to finish. In a pool, this is the way to
+   * cancel a job. Default: none.
+   */
   signal?: AbortSignal;
   /** Called as the compression goes, with progress from 0 to 1. Default: none. */
   onProgress?: (event: ProgressEvent) => void;
@@ -176,7 +181,41 @@ export function compressFile(
 ): Promise<CompressResult>;
 
 /**
+ * The union of every `kind` a compression error may carry: the single-file
+ * `compress()` path's kinds, and the pool's own. `'destroyed'`: the call came
+ * after `pool.destroy()`.
+ */
+export type ErrorKind = 'decode' | 'aborted' | 'unsupported' | 'too-large' | 'queue-full' | 'timeout' | 'destroyed' | 'generic';
+
+/** Files for a batch: an array, a `FileList`, or any other iterable or array-like. */
+export type BatchSource = Iterable<File | Blob | string> | ArrayLike<File | Blob | string>;
+
+/**
+ * One outcome of a `compressMany()` batch — the standard
+ * `Promise.allSettled()` result shape, so a failure in one file never fails
+ * the whole batch.
+ */
+export type CompressManyResult =
+  | { status: 'fulfilled'; value: CompressResult }
+  | { status: 'rejected'; reason: Error & { kind?: ErrorKind } };
+
+/**
+ * Compress many files on the main thread, one at a time. Never rejects for
+ * one file's failure: each file's outcome is one entry in the returned array,
+ * in input order. Rejects only for a caller error (`files` not iterable).
+ * The pool's `compressMany()` has the same shape and runs them in parallel.
+ */
+export function compressMany(
+  files: BatchSource,
+  options?: CompressOptions,
+  onProgress?: (event: MultiProgressEvent) => void
+): Promise<CompressManyResult[]>;
+
+/**
  * Compress multiple image files sequentially.
+ *
+ * @deprecated Use `compressMany()`: it takes any iterable, a `FileList` too,
+ * and one failed file doesn't reject the whole batch. Kept as it is.
  */
 export function compressMultiple(
   files: (File | Blob | string)[],
@@ -194,10 +233,16 @@ export function createCompressor(defaults?: CompressOptions): {
     source: File | Blob | string,
     options?: CompressOptions
   ) => Promise<CompressResult>;
+  /** @deprecated Use `compressMany()`. */
   compressMultiple: (
     files: (File | Blob | string)[],
     options?: CompressOptions
   ) => Promise<CompressResult[]>;
+  compressMany: (
+    files: BatchSource,
+    options?: CompressOptions,
+    onProgress?: (event: MultiProgressEvent) => void
+  ) => Promise<CompressManyResult[]>;
 };
 
 /**

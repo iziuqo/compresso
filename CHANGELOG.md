@@ -6,15 +6,12 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ## [Unreleased]
 
-### Fixed
-- **An option set to `undefined` or `null` gets its default, on every path**
-  ([RFC 0002](rfcs/0002-one-place-that-reads-options.md)). `compress()` and
-  the pool now read options in one place. Before, `{ maxInputPixels: undefined }`
-  turned the pixel-flood guard off on the main thread, `{ format: undefined }`
-  threw, `{ backgroundColor: undefined }` gave JPEG a black background, and
-  in the pool `{ maxInputPixels: null }` refused every file. A
-  `createCompressor()` call's `undefined` now keeps the preset, too. Only an
-  explicit `maxInputPixels: Infinity` turns the guard off.
+### Added
+- **`compressMany()` on the main entry too.** `import { compressMany } from
+  'compresso.js'` takes the same files, options and `onProgress` as the
+  pool's, and resolves with one `Promise.allSettled`-shaped outcome per file,
+  running them one at a time on the main thread. `createCompressor()` has it
+  too.
 
 ### Changed
 - **A value that would break the output rejects with a `TypeError`** naming
@@ -25,6 +22,32 @@ All notable changes to `compresso.js` are documented here. The format is based o
   clamped or ignored today, such as `quality: 80`, keep working in 1.x; the
   RFC lists them for 2.0. Every option's type docs now give its unit, range
   and default.
+- **`compressMany()` takes `input.files` as it is.** Both entries accept a
+  `FileList`, an array or any other iterable; a single file, a string or
+  anything else that isn't a list of files still rejects with a `TypeError`.
+- **A destroyed pool says so at once.** `compress()` and `compressMany()`
+  after `pool.destroy()` reject straight away with `kind: 'destroyed'`. A job
+  still waiting for the pool's first format check when `destroy()` came used
+  to wait forever; it now rejects with `kind: 'aborted'`, as queued jobs do,
+  so a React StrictMode double mount (create, destroy, create) leaves no
+  promise pending. Jobs waiting their turn on a main-thread pool are
+  cancelled by `destroy()` too.
+
+### Deprecated
+- `pool.cancel(id)`: the pool never hands out a job's id. Pass an
+  `AbortSignal` as `signal`, which also stops a main-thread job.
+- `compressMultiple()`: use `compressMany()`. It still works as before,
+  rejecting at the first failure.
+
+### Fixed
+- **An option set to `undefined` or `null` gets its default, on every path**
+  ([RFC 0002](rfcs/0002-one-place-that-reads-options.md)). `compress()` and
+  the pool now read options in one place. Before, `{ maxInputPixels: undefined }`
+  turned the pixel-flood guard off on the main thread, `{ format: undefined }`
+  threw, `{ backgroundColor: undefined }` gave JPEG a black background, and
+  in the pool `{ maxInputPixels: null }` refused every file. A
+  `createCompressor()` call's `undefined` now keeps the preset, too. Only an
+  explicit `maxInputPixels: Infinity` turns the guard off.
 
 ## [1.1.0-beta.2] — 2026-11-15
 

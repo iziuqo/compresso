@@ -1,11 +1,7 @@
-import type { CompressOptions, CompressResult, MultiProgressEvent } from './index';
+import type { BatchSource, CompressManyResult, CompressOptions, CompressResult, ErrorKind, MultiProgressEvent } from './index';
 
-/**
- * The union of every `kind` a pool/compress error may carry. A superset of
- * the single-file `compress()` path's kinds, extended with pool-specific
- * failure modes.
- */
-export type ErrorKind = 'decode' | 'aborted' | 'unsupported' | 'too-large' | 'queue-full' | 'timeout' | 'generic';
+// Re-exported from the one import above, so the pool's types still resolve './index' once (D1 adds its extension).
+export type { BatchSource, CompressManyResult, ErrorKind };
 
 /** Options for `createPool()`. All optional — sensible defaults apply. */
 export interface PoolOptions {
@@ -43,15 +39,6 @@ export interface PoolOptions {
   timeoutMs?: number;
 }
 
-/**
- * One outcome of a `compressMany()` batch — the standard
- * `Promise.allSettled()` result shape, so a failure in one file never fails
- * the whole batch.
- */
-export type CompressManyResult =
-  | { status: 'fulfilled'; value: CompressResult }
-  | { status: 'rejected'; reason: Error & { kind?: ErrorKind } };
-
 /** A snapshot of a pool's current load — deliberately minimal, for diagnostics/bug reports. */
 export interface PoolStats {
   /** Number of workers in the pool (0 on the fallback path). */
@@ -83,21 +70,37 @@ export interface PoolStats {
  * shape either way, so a host never needs to branch on which it got.
  */
 export interface Pool {
-  /** Compress one file through the pool (or the fallback path). */
+  /**
+   * Compress one file through the pool (or the fallback path). Cancel it
+   * with `options.signal`. After `destroy()`, rejects at once with
+   * `kind: 'destroyed'`.
+   */
   compress(source: File | Blob | string, options?: CompressOptions): Promise<CompressResult>;
   /**
-   * Compress many files. Never rejects for an individual file's failure —
-   * each input's outcome is reported as one entry in the returned array, in
-   * input order. Only rejects for a caller error (e.g. a non-array `files`).
+   * Compress many files in parallel. Never rejects for an individual file's
+   * failure — each input's outcome is reported as one entry in the returned
+   * array, in input order. Takes an array, a `FileList` or any other
+   * iterable; only rejects for a caller error (`files` not iterable).
+   * `options.signal` cancels every file still to finish.
    */
   compressMany(
-    files: (File | Blob | string)[],
+    files: BatchSource,
     options?: CompressOptions,
     onProgress?: (event: MultiProgressEvent) => void
   ): Promise<CompressManyResult[]>;
-  /** Cancel a queued or in-flight job by id. No-op for an unknown id. */
+  /**
+   * Cancel a queued or in-flight job by id. No-op for an unknown id.
+   *
+   * @deprecated The pool never hands out a job's id: pass an `AbortSignal`
+   * as `options.signal` instead, which also stops a main-thread job.
+   */
   cancel(id: string): void;
-  /** Cancel every queued and in-flight job, then terminate all workers. */
+  /**
+   * Cancel every queued and in-flight job (they reject with
+   * `kind: 'aborted'`), then terminate all workers. For good: a later
+   * `compress()` rejects at once with `kind: 'destroyed'`, so create a new
+   * pool instead, e.g. on each mount.
+   */
   destroy(): void;
   /** A snapshot of the pool's current load. */
   stats(): PoolStats;

@@ -1,3 +1,4 @@
+import { compressBatch, oneAtATime } from './batch.js';
 import { compress as compressOne } from './compress.js';
 import { decodeHeicToBitmap } from './heic.js';
 import { ensureCapabilities } from './platform.js';
@@ -75,19 +76,11 @@ export function createPool({ size, workerUrl, maxQueueLength = Infinity, timeout
   }
 }
 
-/** Aggregate per-file progress into a `compressMultiple`-shaped batch event. */
-function wrapProgress(total, onProgress) {
-  const progressByIndex = new Array(total).fill(0);
-  return (fileIndex, progress, stage) => {
-    progressByIndex[fileIndex] = progress;
-    const overallProgress = progressByIndex.reduce((sum, p) => sum + p, 0) / total;
-    onProgress?.({ progress, stage, fileIndex, totalFiles: total, overallProgress });
-  };
-}
-
 function poolError(message, kind) {
   return Object.assign(new Error(message), { kind });
 }
+
+const cancelled = () => poolError('Compression cancelled', 'aborted');
 
 /**
  * The pool. Without workers (`reason` says why: none in this environment, or
@@ -104,6 +97,9 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
   // `reason`: why the pool runs on the main thread, given up on workers or
   // never had them; null while it uses them.
   let crashesInARow = 0;
+  // Set by destroy(), for good: a job that was waiting then is cancelled, and
+  // a later compress() rejects at once instead of waiting on a dead pool.
+  let destroyed = false;
   const queue = [];
   const slots = [];
 
@@ -134,13 +130,14 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
   }
 
   /**
-   * Run a job on the main thread once the pool has given up on workers. Jobs
-   * run one at a time, as in the fallback pool: each holds a decoded bitmap,
-   * and a batch all at once could run the tab out of memory.
+   * Run a job on the main thread once the pool has given up on workers, one
+   * at a time, as in the fallback pool. One still waiting its turn when the
+   * pool is destroyed is cancelled.
    */
-  let mainThread = Promise.resolve();
-  const onMainThread = (file, options) =>
-    (mainThread = mainThread.catch(() => {}).then(() => compressOne(file, options)));
+  const onMainThread = oneAtATime((file, options) => {
+    if (destroyed) throw cancelled();
+    return compressOne(file, options);
+  });
 
   function receive(worker, msg) {
     const slot = slotFor(worker);
@@ -272,28 +269,32 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
    * the stale-message guard in `receive()` above: if the worker's aborted
    * job does eventually post something, its `id` will no longer match
    * whatever this slot has moved on to, and it's discarded.
+   *
+   * @deprecated Pass an AbortSignal as `signal` instead: the pool never
+   * hands a caller a job's id, and a signal also stops a main-thread job.
    */
   function cancel(id) {
     const i = queue.findIndex((t) => t.id === id);
     if (i >= 0) {
       const [task] = queue.splice(i, 1);
-      task.reject(poolError('Compression cancelled', 'aborted'));
+      task.reject(cancelled());
       return;
     }
     const slot = slots.find((s) => s.task?.id === id);
     if (!slot) return;
     slot.worker.postMessage({ type: 'abort', id });
     clearTimeout(slot.timeoutHandle);
-    slot.task.reject(poolError('Compression cancelled', 'aborted'));
+    slot.task.reject(cancelled());
     slot.task = null;
     pump();
   }
 
   function destroy() {
-    for (const task of queue.splice(0)) task.reject(poolError('Compression cancelled', 'aborted'));
+    destroyed = true;
+    for (const task of queue.splice(0)) task.reject(cancelled());
     for (const slot of slots) {
       retire(slot);
-      slot.task?.reject(poolError('Compression cancelled', 'aborted'));
+      slot.task?.reject(cancelled());
     }
     slots.length = 0;
   }
@@ -309,11 +310,15 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
   // caller that reuses its options object can't change a job still waiting,
   // and a value that would break the output rejects here, before any work.
   async function compress(file, options) {
+    if (destroyed) throw poolError('Pool was destroyed', 'destroyed');
     options = normalizeOptions(options);
     caps ??= await (capsPromise ??= ensureCapabilities());
+    // destroy() came while this call waited for caps, as in a React
+    // StrictMode mount, which destroys the first pool at once.
+    if (destroyed) throw cancelled();
     // SVG too: a worker can't decode it, and the main thread returns it as it is.
     if (reason || detectFormat(file || '') === 'svg') return onMainThread(file, options);
-    if (options.signal?.aborted) throw poolError('Compression cancelled', 'aborted');
+    if (options.signal?.aborted) throw cancelled();
 
     const id = `job-${++seq}`;
     const onAbort = () => cancel(id);
@@ -325,13 +330,7 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
     }
   }
 
-  async function compressMany(files, options = {}, onProgress) {
-    if (!Array.isArray(files)) throw new TypeError('compressMany() expects an array of files');
-    const report = wrapProgress(files.length, onProgress);
-    return Promise.allSettled(
-      files.map((file, i) => compress(file, { ...options, onProgress: (e) => report(i, e.progress, e.stage) }))
-    );
-  }
+  const compressMany = (files, options, onProgress) => compressBatch(files, options, onProgress, compress);
 
   return { compress, compressMany, cancel, destroy, stats };
 }
