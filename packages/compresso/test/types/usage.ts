@@ -7,6 +7,7 @@
 import {
   compress,
   compressFile,
+  compressMany,
   compressMultiple,
   createCompressor,
   decodeHeic,
@@ -127,9 +128,18 @@ async function compressManyFiles(): Promise<CompressResult[]> {
   });
 }
 
+async function compressManyOnTheMainThread(list: FileList): Promise<void> {
+  const results: CompressManyResult[] = await compressMany(list, { quality: 0.8 }, (event) => {
+    console.log(event.fileIndex, event.overallProgress);
+  });
+  const kinds: (ErrorKind | undefined)[] = results.map((r) => (r.status === 'rejected' ? r.reason.kind : undefined));
+  const destroyed: ErrorKind = 'destroyed';
+  console.log(kinds, destroyed, await compressMany(new Set([file])));
+}
+
 function reusableCompressor(): void {
   const compressor = createCompressor({ quality: 0.8, format: 'avif' });
-  console.log(compressor.compressMultiple([file]));
+  console.log(compressor.compressMultiple([file]), compressor.compressMany([file]));
   void compressor.compress(file);
 }
 
@@ -191,6 +201,8 @@ async function batchAndWorkers(): Promise<File[]> {
   console.log(settled);
 
   void (await pool.compress(file, { quality: 0.5 }));
+  const input = document.createElement('input');
+  void (await pool.compressMany(input.files!, { signal: new AbortController().signal }));
   pool.cancel('job-id');
 
   const statistics: PoolStats = pool.stats();
@@ -204,6 +216,7 @@ async function batchAndWorkers(): Promise<File[]> {
 void compressOne();
 void acceptedSources();
 void compressManyFiles();
+void compressManyOnTheMainThread(document.createElement('input').files!);
 void reusableCompressor();
 void helpers();
 void poolSetup();
