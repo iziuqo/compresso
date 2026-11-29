@@ -43,6 +43,7 @@
     "test:bundlers": "vitest run --project bundlers",
     "test:lab": "vitest run --project lab",
     "test:coverage": "vitest run --coverage --project unit --project \"browser (chromium)\"",
+    "test:syntax": "node scripts/check-dist-syntax.mjs",
     "test:types": "tsc --noEmit -p test/types && node scripts/extract-readme-snippets.mjs && tsc --noEmit -p test/types/readme",
     "generate:benchmark-corpus": "node scripts/generate-benchmark-corpus.mjs",
     "size": "size-limit",

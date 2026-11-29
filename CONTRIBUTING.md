@@ -37,6 +37,7 @@ npm run test:lib:coverage # Unit + Chromium coverage, held at or above its thres
 npm run test:lib:dist     # The browser suite against the build (run build:lib first)
 npm run test:lib:bundlers # The packed tarball in seven bundler apps (see test/bundlers/README.md)
 npm run test:lib:lab      # The device lab page in Chromium, Firefox and WebKit; CI adds iPhone Safari (see lab/README.md)
+npm run test:lib:syntax   # Parse every built file as ES2020, the browser floor's syntax (run build:lib first)
 npm run test:types        # Type-check the declarations against documented usage and every README snippet
 npm run size:lib          # Check the built bundle against its size-limit budget
 ```
