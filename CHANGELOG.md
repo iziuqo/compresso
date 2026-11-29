@@ -6,6 +6,20 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ## [Unreleased]
 
+### Changed
+- **One decoder on the page and in the pool.** The main thread now decodes with
+  `createImageBitmap`, EXIF orientation applied, as pool workers always did, so
+  the same photo gives the same bytes on both paths: a 12 MP photo resized to
+  2048px came out about 3% larger on the page before (363 KB against 353 KB in
+  Chromium), because the page drew from an `<img>`. An `<img>` is still used
+  for SVG, and in browsers whose `createImageBitmap` is missing or can't apply
+  EXIF orientation, where it applies the orientation itself.
+- **A truncated or corrupt file now fails instead of coming back half blank.**
+  On the page, an `<img>` drew whatever part of a broken download arrived and
+  left the rest blank, and `compress()` returned that as a success. It now
+  rejects, as the pool already did (COR-07). If you relied on a cut-off file
+  still producing an image, catch the error and ask for the file again.
+
 ## [1.1.0-beta.2] — 2026-11-15
 
 Beta on the `next` tag (`npm i compresso.js@next`); `latest` stays 1.0.3.

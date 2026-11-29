@@ -1,13 +1,16 @@
 import { isHeicSource, sniffHeicMagic } from './heic.js';
+import { sniffFormat } from './probe.js';
 
 /**
  * Platform seam — the ONLY module that touches host I/O. The pipeline
  * (compress/resize/utils) depends on these primitives, never on `document`,
  * `Image`, or `canvas.toBlob` directly.
  *
- * Two backends, chosen by environment:
- *   • main thread — `new Image()` + `<canvas>` + `toBlob`
- *   • worker      — `createImageBitmap` + `OffscreenCanvas` + `convertToBlob`
+ * Both paths decode with `createImageBitmap`, so the same file gives the same
+ * pixels, and the same bytes, on the page and in a pool worker. They differ
+ * only in where they draw and encode:
+ *   • main thread — `<canvas>` + `toBlob`
+ *   • worker      — `OffscreenCanvas` + `convertToBlob`
  *
  * The worker backend is what lets a host run many compressions in parallel, off
  * the main thread. Nothing else in the library knows which backend is active.
@@ -18,37 +21,51 @@ const isWorker = typeof document === 'undefined';
 
 /* ------------------------------------------------------------------ decode */
 
-function loadElement(source) {
+/** `<img>` decode: SVG on the page, and the page's fallback where `createImageBitmap` can't orient. */
+function loadElement(blob) {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    if (typeof source === 'string') {
-      img.crossOrigin = 'anonymous';
-      img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error('Failed to load image'));
-      img.src = source;
-    } else if (source instanceof Blob) {
-      const url = URL.createObjectURL(source);
-      img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
-      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Failed to load image')); };
-      img.src = url;
-    } else {
-      reject(new Error('Invalid source: expected a File, Blob or URL'));
-    }
+    const url = URL.createObjectURL(blob);
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Failed to load image')); };
+    img.src = url;
   });
 }
 
 /**
- * Decode to an `ImageBitmap`. `imageOrientation: 'from-image'` is what keeps EXIF
- * rotation applied — `new Image()` does that for free, raw `createImageBitmap` on
- * older engines does not. Re-tried without the options bag on engines that reject
- * unknown members, where the default is already equivalent.
+ * Whether `createImageBitmap` can decode here with EXIF orientation applied.
+ * Learned once: an engine without it (older Safari), or one that doesn't know
+ * `imageOrientation: 'from-image'` and rejects it with a TypeError, sends the
+ * page to `<img>` from then on, which applies EXIF itself.
+ */
+let bitmaps = typeof createImageBitmap === 'function';
+
+/**
+ * What the page still hands to `<img>` when a bitmap decode fails, by sniffed
+ * format: bytes with no raster signature (SVG), which only a document can
+ * draw, and HEIC, which Safari's `<img>` decodes natively, sparing the WASM
+ * decoder.
+ */
+const ELEMENT_FORMATS = [null, 'heic'];
+
+/**
+ * Decode to an `ImageBitmap`, or on the page an `<img>` where bitmaps can't be
+ * oriented. A worker has no `<img>`, so there an engine that rejects the
+ * option gets a plain `createImageBitmap`, whose default is already
+ * equivalent. A bitmap decode rejects a truncated file (COR-07), where `<img>`
+ * draws what arrived and leaves the rest blank, so its error is final for
+ * every other format.
  */
 async function loadBitmap(blob) {
+  if (!isWorker && !bitmaps) return loadElement(blob);
   try {
     return await createImageBitmap(blob, { imageOrientation: 'from-image' });
   } catch (err) {
-    if (err instanceof TypeError) return createImageBitmap(blob);
-    throw err;
+    if (err instanceof TypeError) {
+      if (isWorker) return createImageBitmap(blob);
+      bitmaps = false;
+    } else if (isWorker || !ELEMENT_FORMATS.includes(await sniffFormat(blob))) throw err;
+    return loadElement(blob);
   }
 }
 
@@ -74,10 +91,11 @@ async function shouldDecodeHeic(source) {
  * returned explicitly so the rest of the pipeline never reads `.naturalWidth`.
  */
 export async function decode(source, decodeHeic) {
-  const blob = isWorker && !(source instanceof Blob) ? await (await fetch(source)).blob() : source;
+  const blob = typeof source === 'string' ? await (await fetch(source)).blob() : source;
+  if (!(blob instanceof Blob)) throw new Error('Invalid source: expected a File, Blob or URL');
   let image;
   try {
-    image = await (isWorker ? loadBitmap(blob) : loadElement(blob));
+    image = await loadBitmap(blob);
   } catch (err) {
     if (!(await shouldDecodeHeic(blob))) throw err;
     image = await decodeHeic(blob);

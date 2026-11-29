@@ -143,10 +143,9 @@ describe.skipIf(skipOnWebKit)('createPool() — the committed corpus, as on the 
       const sources = await Promise.all(files.map((file) => fixture(file)));
       const results = await pool.compressMany(sources);
       for (const [i, outcome] of results.entries()) {
-        // Whether a truncated JPEG is refused depends on the engine's decoder
-        // today, and COR-07 tracks it (findings.test.js). Here, whatever
-        // comes back must be honest.
-        if (files[i] !== 'photo-truncated.jpg') expect(outcome.status, files[i]).toBe('fulfilled');
+        // The truncated JPEG is refused, as on the main thread (COR-07).
+        const refused = files[i] === 'photo-truncated.jpg';
+        expect(outcome.status, files[i]).toBe(refused ? 'rejected' : 'fulfilled');
         if (outcome.value) await expectHonestResult(outcome.value, sources[i]);
       }
     } finally {

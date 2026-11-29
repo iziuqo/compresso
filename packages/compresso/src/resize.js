@@ -45,9 +45,9 @@ function accepted({ ctx }, width, height) {
  * Draw `image` (with known source dimensions) into a target canvas of `dstWidth`×
  * `dstHeight`, or return `null` if the browser can't hold a canvas that big.
  * For large downscales it steps down by halves first — higher quality than a
- * single large draw. `image` is any canvas-drawable (an HTMLImageElement today,
- * an ImageBitmap in a worker); source dimensions are passed in, never read off
- * the object.
+ * single large draw. `image` is any canvas-drawable (an ImageBitmap, or an
+ * HTMLImageElement for SVG and older browsers); source dimensions are passed
+ * in, never read off the object.
  */
 export function renderToCanvas(image, srcWidth, srcHeight, dstWidth, dstHeight, fillColor) {
   let src = image;
