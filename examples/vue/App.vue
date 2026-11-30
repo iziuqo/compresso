@@ -1,32 +1,45 @@
 <script setup>
-import { ref } from 'vue';
+import { onUnmounted, ref } from 'vue';
 import { compress, formatBytes } from 'compresso.js';
 
 const result = ref(null);
-const loading = ref(false);
+const status = ref('');
+
+// Each result holds an object URL: free the old one when it's replaced or the component unmounts.
+const release = () => result.value && URL.revokeObjectURL(result.value.url);
+onUnmounted(release);
 
 async function handleFile(e) {
   const file = e.target.files[0];
   if (!file) return;
 
-  loading.value = true;
-  result.value = await compress(file, {
-    quality: 0.8,
-    maxWidth: 1920,
-    format: 'auto',
-    maxSizeMB: 2,
-  });
-  loading.value = false;
+  status.value = 'Optimizing…';
+  try {
+    const optimized = await compress(file, {
+      quality: 0.8,
+      maxWidth: 1920,
+      format: 'auto',
+      maxSizeMB: 2,
+    });
+    release();
+    result.value = optimized;
+    status.value = 'Done.';
+  } catch (error) {
+    status.value = `Couldn't compress this image: ${error.message}`;
+  }
 }
 </script>
 
 <template>
-  <div style="max-width: 600px; margin: 2rem auto; font-family: system-ui">
+  <main style="max-width: 600px; margin: 2rem auto; font-family: system-ui">
     <h1>Compresso — Vue Example</h1>
 
-    <input type="file" accept="image/*" @change="handleFile" />
+    <label>
+      Choose an image <input type="file" accept="image/*" @change="handleFile" />
+    </label>
 
-    <p v-if="loading">Optimizing...</p>
+    <!-- Announced by screen readers as it changes. -->
+    <p role="status">{{ status }}</p>
 
     <div v-if="result" style="margin-top: 1rem">
       <div style="background: #f3f4f6; padding: 1rem; border-radius: 8px">
@@ -37,9 +50,9 @@ async function handleFile(e) {
       </div>
       <img
         :src="result.url"
-        alt="Optimized"
+        alt="The optimized image"
         style="max-width: 100%; border-radius: 8px; margin-top: 0.5rem"
       />
     </div>
-  </div>
+  </main>
 </template>

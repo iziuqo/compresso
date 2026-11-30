@@ -1,32 +1,44 @@
 <script>
+  import { onDestroy } from 'svelte';
   import { compress, formatBytes } from 'compresso.js';
 
   let result = null;
-  let loading = false;
+  let status = '';
+
+  // Each result holds an object URL: free the old one when it's replaced or the component goes away.
+  const release = () => result && URL.revokeObjectURL(result.url);
+  onDestroy(release);
 
   async function handleFile(e) {
     const file = e.target.files[0];
     if (!file) return;
 
-    loading = true;
-    result = await compress(file, {
-      quality: 0.8,
-      maxWidth: 1920,
-      format: 'auto',
-      maxSizeMB: 2,
-    });
-    loading = false;
+    status = 'Optimizing…';
+    try {
+      const optimized = await compress(file, {
+        quality: 0.8,
+        maxWidth: 1920,
+        format: 'auto',
+        maxSizeMB: 2,
+      });
+      release();
+      result = optimized;
+      status = 'Done.';
+    } catch (error) {
+      status = `Couldn't compress this image: ${error.message}`;
+    }
   }
 </script>
 
-<div style="max-width: 600px; margin: 2rem auto; font-family: system-ui">
+<main style="max-width: 600px; margin: 2rem auto; font-family: system-ui">
   <h1>Compresso — Svelte Example</h1>
 
-  <input type="file" accept="image/*" on:change={handleFile} />
+  <label>
+    Choose an image <input type="file" accept="image/*" on:change={handleFile} />
+  </label>
 
-  {#if loading}
-    <p>Optimizing...</p>
-  {/if}
+  <!-- Announced by screen readers as it changes. -->
+  <p role="status">{status}</p>
 
   {#if result}
     <div style="margin-top: 1rem">
@@ -38,9 +50,9 @@
       </div>
       <img
         src={result.url}
-        alt="Optimized"
+        alt="The optimized image"
         style="max-width: 100%; border-radius: 8px; margin-top: 0.5rem"
       />
     </div>
   {/if}
-</div>
+</main>
