@@ -12,6 +12,8 @@
  */
 import { compress, getBestFormat, isFormatSupported } from '../dist/compresso.mjs';
 import { createPool, isPoolSupported } from '../dist/compresso.pool.mjs';
+import { planPhoto } from '../dist/compresso.plan.mjs';
+import { APPLIES, INVARIANTS, check } from '../test/conformance/invariants.js';
 import { FORMATS, normal, sniffFormat } from '../test/support/formats.js';
 
 const FIXTURES = new URL('../test/fixtures/', import.meta.url);
@@ -656,6 +658,24 @@ export const CHECKS = [
     title: 'photo.heic comes back as a real image in another format, truly labelled (pool)',
     timeout: MINUTE,
     run: () => withPool({ size: 1 }, (pool) => heic((file) => pool.compress(file))),
+  },
+  {
+    name: 'conformance',
+    title: 'the seven promises hold on the main thread, in the pool and through the planner (test/conformance)',
+    timeout: 2 * MINUTE,
+    async run() {
+      const lib = { compress, createPool, planPhoto };
+      const rows = [];
+      for (const invariant of INVARIANTS) {
+        for (const path of APPLIES[invariant]) rows.push({ invariant, path, problems: await check(invariant, path, lib) });
+      }
+      const failed = rows.filter((r) => r.problems.length);
+      return {
+        pass: failed.length === 0,
+        summary: failed.length ? failed.map((r) => `${r.invariant} on ${r.path}: ${r.problems.join('; ')}`).join(' | ') : `${rows.length} of ${rows.length} hold`,
+        details: { rows },
+      };
+    },
   },
   // Last: on a phone short of memory the 48 MP canvas can end the tab, and
   // the checks before it are already on the page to copy.
