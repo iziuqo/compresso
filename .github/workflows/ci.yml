@@ -192,6 +192,25 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  # The framework examples, built with Vite and used in Chromium, with an axe check.
+  test-examples:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            packages/compresso/test/examples/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix packages/compresso/test/examples
+      - run: npx playwright install --with-deps chromium
+        working-directory: packages/compresso
+      - run: npm run build:lib
+      - run: npm run test:lib:examples
+
   size:
     runs-on: ubuntu-latest
     steps:
@@ -225,7 +244,7 @@ jobs:
   # fails if a job here is missing from `needs`.
   ci-ok:
     if: always()
-    needs: [build, test, types, test-browser, test-dist, test-lab, test-ios, test-bundlers, size, dependency-review]
+    needs: [build, test, types, test-browser, test-dist, test-lab, test-ios, test-bundlers, test-examples, size, dependency-review]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

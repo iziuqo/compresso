@@ -1,32 +1,41 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { compress, formatBytes } from 'compresso.js';
 
 export default function App() {
   const [result, setResult] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [status, setStatus] = useState('');
+
+  // Each result holds an object URL: free the old one when it's replaced or the component unmounts.
+  useEffect(() => () => result && URL.revokeObjectURL(result.url), [result]);
 
   async function handleFile(e) {
     const file = e.target.files[0];
     if (!file) return;
 
-    setLoading(true);
-    const optimized = await compress(file, {
-      quality: 0.8,
-      maxWidth: 1920,
-      format: 'auto',
-      maxSizeMB: 2,
-    });
-    setResult(optimized);
-    setLoading(false);
+    setStatus('Optimizing…');
+    try {
+      setResult(await compress(file, {
+        quality: 0.8,
+        maxWidth: 1920,
+        format: 'auto',
+        maxSizeMB: 2,
+      }));
+      setStatus('Done.');
+    } catch (error) {
+      setStatus(`Couldn't compress this image: ${error.message}`);
+    }
   }
 
   return (
-    <div style={{ maxWidth: 600, margin: '2rem auto', fontFamily: 'system-ui' }}>
+    <main style={{ maxWidth: 600, margin: '2rem auto', fontFamily: 'system-ui' }}>
       <h1>Compresso — React Example</h1>
 
-      <input type="file" accept="image/*" onChange={handleFile} />
+      <label>
+        Choose an image <input type="file" accept="image/*" onChange={handleFile} />
+      </label>
 
-      {loading && <p>Optimizing...</p>}
+      {/* Announced by screen readers as it changes. */}
+      <p role="status">{status}</p>
 
       {result && (
         <div style={{ marginTop: '1rem' }}>
@@ -38,11 +47,11 @@ export default function App() {
           </div>
           <img
             src={result.url}
-            alt="Optimized"
+            alt="The optimized image"
             style={{ maxWidth: '100%', borderRadius: 8, marginTop: '0.5rem' }}
           />
         </div>
       )}
-    </div>
+    </main>
   );
 }

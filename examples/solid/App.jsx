@@ -1,15 +1,19 @@
-import { createSignal, Show } from 'solid-js';
+import { createSignal, onCleanup, Show } from 'solid-js';
 import { compress, formatBytes } from 'compresso.js';
 
 export default function App() {
   const [result, setResult] = createSignal(null);
-  const [loading, setLoading] = createSignal(false);
+  const [status, setStatus] = createSignal('');
+
+  // Each result holds an object URL: free the old one when it's replaced or the component is disposed.
+  const release = () => result() && URL.revokeObjectURL(result().url);
+  onCleanup(release);
 
   async function handleFile(e) {
     const file = e.target.files[0];
     if (!file) return;
 
-    setLoading(true);
+    setStatus('Optimizing…');
     try {
       const optimized = await compress(file, {
         quality: 0.8,
@@ -17,23 +21,24 @@ export default function App() {
         format: 'auto',
         maxSizeMB: 2,
       });
-      const previous = result();
-      if (previous) URL.revokeObjectURL(previous.url);
+      release();
       setResult(optimized);
-    } finally {
-      setLoading(false);
+      setStatus('Done.');
+    } catch (error) {
+      setStatus(`Couldn't compress this image: ${error.message}`);
     }
   }
 
   return (
-    <div style={{ 'max-width': '600px', margin: '2rem auto', 'font-family': 'system-ui' }}>
+    <main style={{ 'max-width': '600px', margin: '2rem auto', 'font-family': 'system-ui' }}>
       <h1>Compresso — Solid Example</h1>
 
-      <input type="file" accept="image/*" onChange={handleFile} />
+      <label>
+        Choose an image <input type="file" accept="image/*" onChange={handleFile} />
+      </label>
 
-      <Show when={loading()}>
-        <p>Optimizing...</p>
-      </Show>
+      {/* Announced by screen readers as it changes. */}
+      <p role="status">{status()}</p>
 
       <Show when={result()} keyed>
         {(res) => (
@@ -46,12 +51,12 @@ export default function App() {
             </div>
             <img
               src={res.url}
-              alt="Optimized"
+              alt="The optimized image"
               style={{ 'max-width': '100%', 'border-radius': '8px', 'margin-top': '0.5rem' }}
             />
           </div>
         )}
       </Show>
-    </div>
+    </main>
   );
 }
