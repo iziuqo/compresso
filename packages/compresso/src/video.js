@@ -18,6 +18,9 @@
  *   3. A size target is a ceiling. Its byte budget becomes a bitrate, and the
  *      resolution steps down a ladder of standard heights until each pixel
  *      gets enough bits to look clean, rather than blocky at full size.
+ *   4. Sound is budgeted first. A host that copies the sound track as is
+ *      (`VideoSource.audioBitrate`) gets exactly that bitrate set aside;
+ *      otherwise the plan re-encodes it at 96 kbps, or 64 kbps when tight.
  */
 import { resolveFormat, throwIfAborted } from './host.js';
 
@@ -34,7 +37,7 @@ const BITS_PER_PIXEL_AT_FULL = 0.15;
 const CODEC_COST = { h264: 1, vp9: 0.65, hevc: 0.6, av1: 0.55 };
 /** Frame rate a target caps at: 60 fps costs bits a sent clip rarely needs. */
 const TARGET_FRAME_RATE = 30;
-/** AAC audio bitrate, and the lower one when a budget is tight. */
+/** AAC audio bitrate when the host re-encodes sound, and the lower one when a budget is tight. */
 const AUDIO_BITRATE = 96_000;
 const TIGHT_AUDIO_BITRATE = 64_000;
 /** Audio may take at most this share of a target's bitrate before it drops to the tight rate. */
@@ -69,13 +72,16 @@ export function fitVideo(source, recipe, overshoot = 1) {
   const seconds = durationMs / 1000;
   if (!(seconds > 0)) throw new RangeError('A video plan needs the duration');
   const audible = hasAudio && recipe.audio !== false;
+  // A sound track the host copies as is costs exactly its own bitrate, at
+  // any budget: it can't step down to the tight rate (E14.2).
+  const copiedAudio = source.audioBitrate > 0 ? source.audioBitrate : 0;
   const bytesAt = (videoBitrate, audioBitrate) =>
     Math.ceil(((videoBitrate + audioBitrate) * seconds * overshoot) / 8);
 
   // The quality plan: the source's own size (capped), at `quality`'s bits.
   const full = scaled(source, recipe.maxLongEdge);
   const fps = Math.min(source.fps, recipe.maxFps ?? Infinity);
-  const audioBitrate = audible ? AUDIO_BITRATE : 0;
+  const audioBitrate = audible ? copiedAudio || AUDIO_BITRATE : 0;
   const videoBitrate = Math.round(BITS_PER_PIXEL_AT_FULL * quality * cost * full.width * full.height * fps);
   const bytes = bytesAt(videoBitrate, audioBitrate);
   const settings = (size, rate, video, audio, estimate) => ({
@@ -94,7 +100,8 @@ export function fitVideo(source, recipe, overshoot = 1) {
   // The target binds: turn its bytes into bits per second, audio first.
   const targetFps = Math.min(fps, TARGET_FRAME_RATE);
   const total = (target * MARGIN * 8) / seconds / overshoot;
-  const audio = !audible ? 0 : AUDIO_BITRATE <= total * AUDIO_SHARE ? AUDIO_BITRATE : TIGHT_AUDIO_BITRATE;
+  const reencodedAudio = AUDIO_BITRATE <= total * AUDIO_SHARE ? AUDIO_BITRATE : TIGHT_AUDIO_BITRATE;
+  const audio = !audible ? 0 : copiedAudio || reencodedAudio;
   const video = Math.max(MIN_VIDEO_BITRATE, Math.round(total - audio));
 
   // The largest rung that still gets enough bits per pixel; the smallest otherwise.
