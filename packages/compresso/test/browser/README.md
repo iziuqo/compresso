@@ -14,6 +14,17 @@ the build (`npm run build` first): the `dist` project points the tests' imports
 of `src/` at `dist/`, so a build that breaks what the source does fails here.
 The packed tarball and seven bundler apps are tested in `../bundlers/`.
 
+## README snippets
+
+`readme-snippets.test.js` runs every plain-JavaScript snippet of both READMEs
+as people paste it, after `npm run test:types` has type-checked them. Imports
+of `compresso.js`, its subpaths and the CDN build point at this suite's
+modules; the page holds the file input, `#upload` and `#output` the READMEs
+assume, and the planner snippets get small fakes for the host functions they
+leave to the reader. A snippet that waits for `change` gets one and must
+finish its work. Framework and server snippets are listed in `SKIPPED` with
+the reason, so a new snippet runs unless someone says why it can't.
+
 ## The honesty check and the known-failure list
 
 The corpus, compress, benchmark, pool and export tests pass each result they
