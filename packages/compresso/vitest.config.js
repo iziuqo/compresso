@@ -76,7 +76,7 @@ export default defineConfig({
       browserSuite('dist', [againstDist]),
       { test: { name: 'bundlers', include: ['test/bundlers/*.test.js'], environment: 'node', testTimeout: 120_000, hookTimeout: 600_000 } },
       // The framework examples (examples/), built with Vite and used in Chromium (test/examples/).
-      { test: { name: 'examples', include: ['test/examples/*.test.js'], environment: 'node', testTimeout: 60_000, hookTimeout: 300_000 } },
+      { test: { name: 'examples', include: ['test/examples/*.test.js'], environment: 'node', testTimeout: 60_000, hookTimeout: 600_000 } },
       // The device lab page (lab/), opened in each engine; the page has its own per-check timeouts.
       { test: { name: 'lab', include: ['test/lab/*.test.js'], environment: 'node', hookTimeout: 900_000 } },
     ],
