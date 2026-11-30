@@ -6,6 +6,23 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ## [Unreleased]
 
+### Added
+- **`compresso.js/video`: make a video fit, in the browser.**
+  `compressVideo(file, { maxSizeMB, quality, maxLongEdge, maxFps, audio, codecs })`
+  makes an MP4 with WebCodecs, planned by `planVideo` (at most two encodes,
+  never bigger than the source, `missedTarget` when out of reach), and
+  `canCompressVideo(file?)` says without encoding whether this browser can,
+  with which codecs, or why not. It reads MP4, MOV, WebM, MKV and more
+  through Mediabunny, a new optional peer dependency (`npm i mediabunny`)
+  loaded on the first call. Sound MP4 holds is copied as is and budgeted at
+  its own bitrate. The entry is 1.8 KB of its own code.
+- **`VideoSource.audioBitrate` in `compresso.js/plan`.** A host that copies
+  the sound track as is (browsers without an AAC encoder do) now tells the
+  video planner its bitrate, and `fitVideo` sets exactly that aside for sound
+  instead of planning a 96 or 64 kbps re-encode. A 1080p clip with a 241 KB
+  copied sound track now fits under 0.5 MB in one pass; before, it missed by
+  7% and needed the correction pass.
+
 ### Fixed
 - **The package resolves, with its types, everywhere.** The exports map lists
   `types` first in every condition and ends each with `default`, so
