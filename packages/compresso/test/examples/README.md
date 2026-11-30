@@ -14,13 +14,16 @@ from `dist/`. Each example must:
 So every example has a labelled file input, a live status line, error
 handling, and frees each result's object URL when it's replaced.
 
-The Next.js and Angular examples need their own build tools and are not
-covered yet.
+The Next.js example is built as an App Router app with `next build` (its form
+on the home page, its route at `/api/upload`) and served by `next start`, so
+the upload runs end to end. The Angular example is built with `ng build`
+(`@angular/build:application`, zoneless). Both get a copy of this package in
+their `node_modules`, the way npm installs it.
 
 ## Running it
 
 ```bash
-npm ci --prefix test/examples   # once: Vite, the frameworks and axe-core, pinned
+npm ci --prefix test/examples   # once: Vite, Next.js, Angular, the frameworks and axe-core, pinned
 npm run build
 npm run test:examples
 ```

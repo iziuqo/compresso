@@ -192,7 +192,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-  # The framework examples, built with Vite and used in Chromium, with an axe check.
+  # The framework examples, built with Vite, Next.js and Angular and used in Chromium, with an axe check.
   test-examples:
     runs-on: ubuntu-latest
     steps:
