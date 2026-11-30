@@ -92,6 +92,27 @@ describe('fitVideo', () => {
     expect(fitVideo(clip({ hasAudio: false }), h264()).audioBitrate).toBe(0);
   });
 
+  it('budgets a copied sound track at its own bitrate, at any budget (E14.2)', () => {
+    const copied = clip({ audioBitrate: 128_000 });
+    expect(fitVideo(copied, h264()).audioBitrate).toBe(128_000);
+    expect(fitVideo(copied, h264({ targetBytes: 3 * MB })).audioBitrate).toBe(128_000);
+    expect(fitVideo(copied, h264({ targetBytes: 3 * MB, audio: false })).audioBitrate).toBe(0);
+    expect(fitVideo(clip({ audioBitrate: 128_000, hasAudio: false }), h264()).audioBitrate).toBe(0);
+  });
+
+  it('fits a 1080p clip under 0.5 MB in one pass with its 241 KB sound copied (the 13 Nov spike, E14.2)', async () => {
+    // 20 s at 96.4 kbps is the 241 KB sound track the spike copied as is.
+    const source = clip({ width: 1920, height: 1080, durationMs: 20_000, originalSize: 19.8 * MB, audioBitrate: 96_400 });
+    // The host copies sound whatever the plan asks for, so only the copied rate counts.
+    const { host, calls } = fakeHost(source);
+    const encode = host.encode;
+    host.encode = (settings) => encode({ ...settings, audioBitrate: source.audioBitrate });
+    const { kept, missedTarget, result } = await planVideo(host, h264({ targetBytes: 0.5 * MB }));
+    expect({ kept, missedTarget }).toEqual({ kept: false, missedTarget: false });
+    expect(result.bytes).toBeLessThanOrEqual(0.5 * MB);
+    expect(calls.encodes).toHaveLength(1);
+  });
+
   it('bottoms out at the smallest rung and a floor bitrate when the target is out of reach', () => {
     const out = fitVideo(clip({ durationMs: 600_000 }), h264({ targetBytes: MB }));
     expect(out).toMatchObject({ height: 360, videoBitrate: 100_000 });
