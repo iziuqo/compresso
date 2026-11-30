@@ -30,6 +30,9 @@ import { allocateBudget, fitVideo, planVideo } from 'compresso.js/plan';
 
 import type { VideoDecision, VideoHost, VideoSettings, VideoSource } from 'compresso.js/plan';
 
+import { imagesToPdf } from 'compresso.js/pdf';
+import type { ImagesToPdfOptions, PdfResult } from 'compresso.js/pdf';
+
 import type {
   CompressManyResult,
   ErrorKind,
@@ -261,3 +264,16 @@ void planVideo(
   },
   { codecs: ['h264'] },
 );
+
+// README "Photos into one PDF".
+async function photosToPdf(files: File[]): Promise<File> {
+  const options: ImagesToPdfOptions = { maxSizeMB: 10, pageSize: 'letter', margin: 0, onProgress: (p: number) => void p };
+  const pdf: PdfResult = await imagesToPdf(files, options);
+  const pages: number = pdf.pages;
+  const missed: boolean = pdf.missedTarget;
+  void [pages, missed];
+  return pdf.file;
+}
+void photosToPdf;
+// @ts-expect-error: only A4, Letter or the photo's own size
+void imagesToPdf([], { pageSize: 'a3' });

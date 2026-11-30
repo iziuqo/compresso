@@ -6,6 +6,16 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ## [Unreleased]
 
+### Added
+- **`compresso.js/pdf`: photos into one PDF, under a size limit.**
+  `imagesToPdf(files, { maxSizeMB, pageSize, margin, quality, maxLongEdge, name })`
+  writes one photo per page (A4, US Letter or the photo's own size) and keeps
+  the whole PDF under `maxSizeMB`, sharing it across the photos in proportion
+  to their size. Each photo is compressed to JPEG by the core engine and
+  embedded as is, so there is no PDF library and no server; EXIF orientation,
+  greyscale and CMYK JPEGs are drawn correctly. The entry is 2.3 KB of its own
+  code and imports the main entry's engine rather than bundling a second copy.
+
 ### Fixed
 - **The package resolves, with its types, everywhere.** The exports map lists
   `types` first in every condition and ends each with `default`, so

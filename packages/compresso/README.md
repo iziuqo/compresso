@@ -323,6 +323,33 @@ look clean rather than blocky. The output is never bigger than the source. `fitV
 recipe)` is the pure first step on its own, for hosts that run their own encode loop, and
 `allocateBudget` splits one budget across videos the same way it does across photos.
 
+## Photos into one PDF
+
+> **Not released yet.** `compresso.js/pdf` lands in the next minor version.
+
+Forms that ask for "one PDF, at most 10 MB" (visas, banks, schools, insurance claims) are where
+phone photos hit a wall. `imagesToPdf` turns photos into one PDF, one photo per page, and keeps the
+whole file under `maxSizeMB`, in the browser, with no server and no PDF library:
+
+```js
+import { imagesToPdf } from 'compresso.js/pdf';
+
+const input = document.querySelector('input[type="file"]');
+const pdf = await imagesToPdf([...input.files], { maxSizeMB: 10, pageSize: 'a4', name: 'claim.pdf' });
+// → { file, blob, size, pages, missedTarget }
+const form = new FormData();
+form.append('document', pdf.file);
+```
+
+Each photo (any format `compress()` reads, HEIC included) is compressed to JPEG and embedded as
+is, since PDF holds JPEG natively. The budget is shared across the photos in proportion to their
+size, and each meets its share by quality first, then size, as `maxSizeMB` does for one photo.
+Pages are A4 (default) or US Letter, turned landscape for a wide photo, with a 36 pt margin; or
+`pageSize: 'image'` for pages exactly the photo's size. Each photo's long edge is capped at
+2480 px (`maxLongEdge`), an A4 page at 300 dpi. The entry is about 2 KB of its own and uses the
+same engine as `compresso.js`, so it isn't loaded twice. An animated image or an SVG is refused
+with a `TypeError`.
+
 ## FAQ
 
 ### How do I convert a HEIC image to JPEG or WebP in JavaScript?
@@ -336,6 +363,9 @@ Not on a re-encode. An original that comes back untouched (`kept: true`) keeps a
 
 ### How do I compress many images in parallel without blocking the UI?
 Use `createPool()` from `compresso.js/pool` instead of calling `compress()` directly — same options, same result shape, but backed by a Web Worker pool with crash/timeout recovery. See [Batch & Workers](#batch--workers).
+
+### How do I combine photos into one PDF under a size limit in the browser?
+`imagesToPdf(files, { maxSizeMB: 10 })` from `compresso.js/pdf` writes one PDF, one photo per page, and shares the 10 MB across the photos, with no server and no PDF library. See [Photos into one PDF](#photos-into-one-pdf).
 
 ### Does this need a server or backend?
 No. Everything runs client-side via the Canvas API — no servers, no API keys, no image ever leaves the browser until you upload the result yourself.

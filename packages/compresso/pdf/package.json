@@ -1,0 +1,5 @@
+{
+  "main": "../dist/compresso.pdf.cjs",
+  "module": "../dist/compresso.pdf.mjs",
+  "types": "../types/pdf.d.cts"
+}
