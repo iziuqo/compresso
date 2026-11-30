@@ -40,6 +40,20 @@
         "default": "./dist/compresso.plan.mjs"
       }
     },
+    "./pdf": {
+      "import": {
+        "types": "./types/pdf.d.ts",
+        "default": "./dist/compresso.pdf.mjs"
+      },
+      "require": {
+        "types": "./types/pdf.d.cts",
+        "default": "./dist/compresso.pdf.cjs"
+      },
+      "default": {
+        "types": "./types/pdf.d.ts",
+        "default": "./dist/compresso.pdf.mjs"
+      }
+    },
     "./package.json": "./package.json"
   },
   "typesVersions": {
@@ -49,6 +63,9 @@
       ],
       "plan": [
         "./types/plan.d.cts"
+      ],
+      "pdf": [
+        "./types/pdf.d.cts"
       ]
     }
   },
@@ -58,6 +75,7 @@
     "types",
     "pool",
     "plan",
+    "pdf",
     "README.md",
     "LICENSE",
     "THIRD-PARTY-NOTICES.md"
@@ -107,7 +125,9 @@
     "webworker",
     "offscreencanvas",
     "batch-processing",
-    "parallel"
+    "parallel",
+    "pdf",
+    "images-to-pdf"
   ],
   "author": "Izaias Cavalcanti",
   "license": "MIT",
@@ -172,6 +192,12 @@
       "name": "plan entry, photo and video (import { planPhoto, planVideo } from 'compresso.js/plan')",
       "path": "dist/compresso.plan.mjs",
       "limit": "2 KB",
+      "gzip": true
+    },
+    {
+      "name": "pdf entry, its own code (import { imagesToPdf } from 'compresso.js/pdf'; it loads the main and plan entries for the engine)",
+      "path": "dist/compresso.pdf.mjs",
+      "limit": "2.5 KB",
       "gzip": true
     }
   ]

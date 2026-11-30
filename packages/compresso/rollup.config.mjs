@@ -56,6 +56,21 @@ export default [
     ],
     plugins: [terser(), cjsDeclarations('plan')],
   },
+  // The PDF entry is only its own code: it imports the core engine and the
+  // planner from their own built files, so an app that also imports
+  // `compresso.js` loads the engine once, not twice.
+  {
+    input: 'src/pdf.js',
+    external: (id) => /\/src\/(index|plan)\.js$/.test(id),
+    output: ['mjs', 'cjs'].map((extension) => ({
+      file: `dist/compresso.pdf.${extension}`,
+      format: extension === 'mjs' ? 'es' : 'cjs',
+      ...sourcemap,
+      exports: 'named',
+      paths: (id) => id.replace(/^.*\/src\/(index|plan)\.js$/, (_, entry) => `./compresso${entry === 'plan' ? '.plan' : ''}.${extension}`),
+    })),
+    plugins: [terser(), cjsDeclarations('pdf')],
+  },
   // `pool.js`/`worker.js` are ESM-only: real module workers and
   // `import.meta.url`-relative worker discovery are fundamentally ESM
   // concepts (§3.4). Both ship as dist/ siblings — pool.js resolves
