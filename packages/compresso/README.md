@@ -323,6 +323,31 @@ look clean rather than blocky. The output is never bigger than the source. `fitV
 recipe)` is the pure first step on its own, for hosts that run their own encode loop, and
 `allocateBudget` splits one budget across videos the same way it does across photos.
 
+### Video in the browser
+
+> **Not released yet.** `compresso.js/video` lands in the next minor version.
+
+`compresso.js/video` is the browser host for the video planner: WebCodecs encodes, through
+[Mediabunny](https://mediabunny.dev), an optional peer you install yourself (`npm i mediabunny`,
+MPL-2.0), loaded on the first call. It reads MP4, MOV, WebM, MKV and more, and writes MP4.
+
+```js
+import { canCompressVideo, compressVideo } from 'compresso.js/video';
+
+const support = await canCompressVideo(clip); // → { supported, codecs, reason }
+if (support.supported) {
+  const result = await compressVideo(clip, { maxSizeMB: 8, onProgress: (p) => console.log(p) });
+  // → { file, size, originalSize, width, height, durationMs, settings, kept, missedTarget }
+}
+```
+
+H.264 is the default, since every player and upload form takes it; pass `codecs: ['av1', 'h264']`
+to prefer a smaller codec where the browser encodes it. Sound is copied as is when MP4 holds it
+(AAC, Opus, MP3), since Chromium and Firefox have no AAC encoder, and the plan budgets for its
+bitrate; `audio: false` drops it. As with photos, the result is never bigger than the source, and
+`missedTarget` says when `maxSizeMB` was out of reach. `canCompressVideo()` never rejects: without
+WebCodecs, an encoder or Mediabunny, it says why in `reason`. The entry is under 2 KB of its own.
+
 ## FAQ
 
 ### How do I convert a HEIC image to JPEG or WebP in JavaScript?
@@ -336,6 +361,9 @@ Not on a re-encode. An original that comes back untouched (`kept: true`) keeps a
 
 ### How do I compress many images in parallel without blocking the UI?
 Use `createPool()` from `compresso.js/pool` instead of calling `compress()` directly — same options, same result shape, but backed by a Web Worker pool with crash/timeout recovery. See [Batch & Workers](#batch--workers).
+
+### How do I compress a video in the browser before upload?
+`compressVideo(file, { maxSizeMB: 8 })` from `compresso.js/video` makes an MP4 under 8 MB with WebCodecs, in at most two encodes, never bigger than the source, with no server. It needs the optional `mediabunny` package. See [Video in the browser](#video-in-the-browser).
 
 ### Does this need a server or backend?
 No. Everything runs client-side via the Canvas API — no servers, no API keys, no image ever leaves the browser until you upload the result yourself.

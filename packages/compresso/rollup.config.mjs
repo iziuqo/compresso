@@ -56,6 +56,21 @@ export default [
     ],
     plugins: [terser(), cjsDeclarations('plan')],
   },
+  // The video entry is only its own code: the planner comes from its own
+  // built file, and Mediabunny, an optional peer, from the app's install,
+  // loaded on first use.
+  {
+    input: 'src/compress-video.js',
+    external: (id) => id === 'mediabunny' || /\/src\/plan\.js$/.test(id),
+    output: ['mjs', 'cjs'].map((extension) => ({
+      file: `dist/compresso.video.${extension}`,
+      format: extension === 'mjs' ? 'es' : 'cjs',
+      ...sourcemap,
+      exports: 'named',
+      paths: (id) => id.replace(/^.*\/src\/plan\.js$/, `./compresso.plan.${extension}`),
+    })),
+    plugins: [terser(), cjsDeclarations('video')],
+  },
   // `pool.js`/`worker.js` are ESM-only: real module workers and
   // `import.meta.url`-relative worker discovery are fundamentally ESM
   // concepts (§3.4). Both ship as dist/ siblings — pool.js resolves

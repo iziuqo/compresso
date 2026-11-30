@@ -30,6 +30,9 @@ import { allocateBudget, fitVideo, planVideo } from 'compresso.js/plan';
 
 import type { VideoDecision, VideoHost, VideoSettings, VideoSource } from 'compresso.js/plan';
 
+import { canCompressVideo, compressVideo } from 'compresso.js/video';
+import type { CompressVideoResult, VideoSupport } from 'compresso.js/video';
+
 import type {
   CompressManyResult,
   ErrorKind,
@@ -261,3 +264,16 @@ void planVideo(
   },
   { codecs: ['h264'] },
 );
+
+// README "Video in the browser".
+async function clipUnder8MB(clip: File): Promise<File | null> {
+  const support: VideoSupport = await canCompressVideo(clip, { codecs: ['hevc', 'h264'] });
+  if (!support.supported) return null;
+  const result: CompressVideoResult = await compressVideo(clip, { maxSizeMB: 8, codecs: support.codecs, onProgress: (p: number) => void p });
+  const bitrate: number | undefined = result.settings?.videoBitrate;
+  void [bitrate, result.kept, result.missedTarget, result.durationMs];
+  return result.file;
+}
+void clipUnder8MB;
+// @ts-expect-error: MP4 output takes H.264, HEVC, VP9 or AV1
+void compressVideo(new Blob(), { codecs: ['mpeg2'] });
