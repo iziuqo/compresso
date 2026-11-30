@@ -6,6 +6,13 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ## [Unreleased]
 
+### Tests
+- **One conformance suite on every path.** The seven promises (never bigger,
+  never broken, honest, clean cancel, bounded memory, same plan, fails closed)
+  are one file, `test/conformance/invariants.js`, run unchanged on the main
+  thread, in the pool and through `compresso.js/plan`, against the source and
+  the build, and on the device lab page.
+
 ## [1.1.0-beta.2] — 2026-11-15
 
 Beta on the `next` tag (`npm i compresso.js@next`); `latest` stays 1.0.3.
