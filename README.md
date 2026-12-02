@@ -23,6 +23,16 @@
   <a href="https://play.google.com/store/apps/details?id=xyz.izaias.compresso"><img src=".github/assets/google-play-badge.png" alt="Get it on Google Play" height="40" /></a>
 </p>
 
+<!-- Product Hunt's official launch badge; <picture> swaps in the dark variant for GitHub's dark theme. -->
+<p align="center">
+  <a href="https://www.producthunt.com/products/compresso?embed=true&utm_source=badge-featured&utm_medium=badge&utm_campaign=badge-compresso">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1337464&theme=dark" />
+      <img src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1337464&theme=light" alt="Compresso on Product Hunt" width="250" height="54" />
+    </picture>
+  </a>
+</p>
+
 <p align="center">
   <a href="https://compresso.izaias.xyz/compresso"><strong>▶ Try the live demo</strong></a> ·
   <a href="https://compresso.izaias.xyz/docs">Documentation</a> ·
