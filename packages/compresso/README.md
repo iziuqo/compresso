@@ -336,6 +336,12 @@ Use `createPool()` from `compresso.js/pool` instead of calling `compress()` dire
 ### Does this need a server or backend?
 No. Everything runs client-side via the Canvas API — no servers, no API keys, no image ever leaves the browser until you upload the result yourself.
 
+## Support
+
+compresso.js is free and MIT licensed. If it saves you time, you can
+[sponsor Izaias on GitHub](https://github.com/sponsors/iziuqo), once or
+monthly. Thank you.
+
 ## License
 
 [MIT](https://github.com/iziuqo/compresso/blob/main/LICENSE) © Izaias Cavalcanti
