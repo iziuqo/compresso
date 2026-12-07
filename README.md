@@ -639,6 +639,12 @@ This project is grounded in research on cognitive distance and externalized proc
 
 Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) and the [good first issues](https://github.com/iziuqo/compresso/issues). Bug reports, framework recipes, and benchmark additions are all appreciated.
 
+## Support
+
+compresso.js is free and MIT licensed. If it saves you time, you can
+[sponsor Izaias on GitHub](https://github.com/sponsors/iziuqo), once or
+monthly. Thank you.
+
 ## License
 
 [MIT](LICENSE) © Izaias Cavalcanti
