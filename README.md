@@ -39,7 +39,8 @@
   <a href="https://compresso.izaias.xyz/docs">Documentation</a> ·
   <a href="https://compresso.izaias.xyz/en/compare/">Compare</a> ·
   <a href="https://compresso.izaias.xyz/en/faq/">FAQ</a> ·
-  <a href="#batch--parallel-compression">Batch & Workers</a>
+  <a href="#batch--parallel-compression">Batch & Workers</a> ·
+  <a href="#behind-compresso">The story</a>
 </p>
 
 <!-- Recorded from the live demo with the app store sample photos (no people or brands). -->
@@ -635,6 +636,24 @@ For a government document system handling **100,000 submissions/month**:
 | Upload failures | ~15% | ~0% |
 
 This project is grounded in research on cognitive distance and externalized processing in document-submission systems (*Izaias Cavalcanti*). See the [research](https://github.com/iziuqo/compresso/blob/main/_articles/%5BIzaias%5D%20Cognitive%20Distance%20in%20Document%20Submission%20Systems.pdf).
+
+## Behind Compresso
+
+Compresso is designed and built by [Izaias Cavalcanti](https://portfolio.izaias.xyz/work/compresso), from the research that started it to this library and the free apps on iPhone and Android. Every app runs on compresso.js, so the photos in the film below were made lighter by the code in this repo.
+
+<!-- The 31-second launch film from Product Hunt. GitHub can't embed YouTube, so the poster links to it. -->
+<p align="center">
+  <a href="https://youtu.be/MeIz7RAZlbc">
+    <img src=".github/assets/launch-film.jpg" alt="Watch the 31-second Compresso launch film on YouTube" width="800" />
+  </a>
+</p>
+
+If you'd like the longer story, it lives in two places:
+
+- **[The case study](https://portfolio.izaias.xyz/work/compresso)** follows a photo a government form refused all the way to a library and three apps, with the decisions that mattered most along the way.
+- **[The design file on Figma Community](https://www.figma.com/community/file/1711939185360317203)** holds the user flows, every screen in light and dark, the design system and four clickable prototypes. You're welcome to duplicate it.
+
+The research behind it grew into part of Izaias's book, [*From Cognitive Load to Cognitive Distance*](https://book.izaias.xyz). If people using your product ever meet a “File too large” of their own, Izaias is always glad to [hear about it](https://portfolio.izaias.xyz/contact).
 
 ## Contributing
 
