@@ -2,11 +2,11 @@
 
 Small image optimizer that runs entirely in the browser, with no runtime dependencies in its core. Compress, resize, and convert images on the client side — no server needed.
 
-[![npm version](https://img.shields.io/npm/v/compresso.js?color=00a87e&label=npm)](https://www.npmjs.com/package/compresso.js)
-[![min+gzip size](https://img.shields.io/bundlephobia/minzip/compresso.js?color=0284c7&label=min%2Bgzip)](https://bundlephobia.com/package/compresso.js)
-[![npm downloads](https://img.shields.io/npm/dm/compresso.js?color=64748b&label=downloads)](https://www.npmjs.com/package/compresso.js)
-[![TypeScript types](https://img.shields.io/npm/types/compresso.js)](https://www.npmjs.com/package/compresso.js)
-[![MIT license](https://img.shields.io/badge/license-MIT-3ba55d)](https://github.com/iziuqo/compresso/blob/main/LICENSE)
+[![npm version](https://raw.githubusercontent.com/iziuqo/compresso/badges/npm.svg)](https://www.npmjs.com/package/compresso.js)
+[![min+gzip size](https://raw.githubusercontent.com/iziuqo/compresso/badges/size.svg)](https://github.com/iziuqo/compresso/blob/main/packages/compresso/package.json)
+[![npm downloads](https://raw.githubusercontent.com/iziuqo/compresso/badges/downloads.svg)](https://www.npmjs.com/package/compresso.js)
+[![TypeScript types](https://raw.githubusercontent.com/iziuqo/compresso/badges/types.svg)](https://www.npmjs.com/package/compresso.js)
+[![MIT license](https://raw.githubusercontent.com/iziuqo/compresso/badges/license.svg)](https://github.com/iziuqo/compresso/blob/main/LICENSE)
 
 **About 5 KB gzipped** · **No runtime dependencies in the core** · **HEIC/HEIF input (optional decoder)** · **Parallel Web Worker batching** · **Never bigger when it picks the format**
 

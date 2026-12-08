@@ -9,13 +9,14 @@
   About 5 KB gzipped, with no runtime dependencies in its core: HEIC input through an optional decoder, parallel Web Worker batching, and never-bigger output when it picks the format. No server needed.
 </p>
 
+<!-- Badges come from the `badges` branch, refreshed daily by .github/workflows/badges.yml (its header says why). -->
 <p align="center">
-  <a href="https://www.npmjs.com/package/compresso.js"><img src="https://img.shields.io/npm/v/compresso.js?color=00a87e&label=npm" alt="npm version" /></a>
-  <a href="https://bundlephobia.com/package/compresso.js"><img src="https://img.shields.io/bundlephobia/minzip/compresso.js?color=0284c7&label=min%2Bgzip" alt="min+gzip size" /></a>
-  <a href="https://www.npmjs.com/package/compresso.js"><img src="https://img.shields.io/npm/dm/compresso.js?color=64748b&label=downloads" alt="npm downloads" /></a>
-  <a href="https://www.npmjs.com/package/compresso.js"><img src="https://img.shields.io/npm/types/compresso.js" alt="TypeScript types" /></a>
-  <a href="https://github.com/iziuqo/compresso/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-3ba55d" alt="MIT license" /></a>
-  <a href="https://github.com/iziuqo/compresso/stargazers"><img src="https://img.shields.io/github/stars/iziuqo/compresso?style=social" alt="GitHub stars" /></a>
+  <a href="https://www.npmjs.com/package/compresso.js"><img src="https://raw.githubusercontent.com/iziuqo/compresso/badges/npm.svg" alt="npm version" /></a>
+  <a href="https://github.com/iziuqo/compresso/blob/main/packages/compresso/package.json"><img src="https://raw.githubusercontent.com/iziuqo/compresso/badges/size.svg" alt="min+gzip size" /></a>
+  <a href="https://www.npmjs.com/package/compresso.js"><img src="https://raw.githubusercontent.com/iziuqo/compresso/badges/downloads.svg" alt="npm downloads" /></a>
+  <a href="https://www.npmjs.com/package/compresso.js"><img src="https://raw.githubusercontent.com/iziuqo/compresso/badges/types.svg" alt="TypeScript types" /></a>
+  <a href="https://github.com/iziuqo/compresso/blob/main/LICENSE"><img src="https://raw.githubusercontent.com/iziuqo/compresso/badges/license.svg" alt="MIT license" /></a>
+  <a href="https://github.com/iziuqo/compresso/stargazers"><img src="https://raw.githubusercontent.com/iziuqo/compresso/badges/stars.svg" alt="GitHub stars" /></a>
 </p>
 
 <p align="center">
