@@ -42,6 +42,7 @@
     "test:dist": "vitest run --project dist",
     "test:bundlers": "vitest run --project bundlers",
     "test:lab": "vitest run --project lab",
+    "test:examples": "vitest run --project examples",
     "test:coverage": "vitest run --coverage --project unit --project \"browser (chromium)\"",
     "test:types": "tsc --noEmit -p test/types && node scripts/extract-readme-snippets.mjs && tsc --noEmit -p test/types/readme",
     "generate:benchmark-corpus": "node scripts/generate-benchmark-corpus.mjs",

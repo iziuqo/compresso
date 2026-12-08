@@ -30,5 +30,8 @@ packages/compresso/test/bundlers/.out/
 packages/compresso/test/bundlers/.apps/
 packages/compresso/test/bundlers/.parcel-cache/
 
+# test/examples: the built example apps
+packages/compresso/test/examples/.out/
+
 # test:types: the READMEs' snippets, extracted on every run
 packages/compresso/test/types/readme/snippets/

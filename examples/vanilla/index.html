@@ -15,35 +15,51 @@
   </style>
 </head>
 <body>
-  <h1>Compresso — Vanilla JS</h1>
-  <input type="file" accept="image/*" id="upload" />
-  <div id="output"></div>
+  <main>
+    <h1>Compresso — Vanilla JS</h1>
+    <label>Choose an image <input type="file" accept="image/*" id="upload" /></label>
+    <!-- Announced by screen readers as it changes. -->
+    <p role="status" id="status"></p>
+    <div id="output"></div>
+  </main>
 
   <script src="https://unpkg.com/compresso.js@1/dist/compresso.umd.js"></script>
   <script>
+    const status = document.getElementById('status');
+    const output = document.getElementById('output');
+    let previousUrl = null;
+
     document.getElementById('upload').addEventListener('change', async (e) => {
       const file = e.target.files[0];
       if (!file) return;
 
-      const output = document.getElementById('output');
-      output.innerHTML = '<p>Optimizing...</p>';
+      status.textContent = 'Optimizing…';
+      try {
+        const result = await Compresso.compress(file, {
+          quality: 0.8,
+          format: 'auto',
+          maxSizeMB: 2,
+        });
 
-      const result = await Compresso.compress(file, {
-        quality: 0.8,
-        format: 'auto',
-        maxSizeMB: 2,
-      });
+        // Each result holds an object URL: free the previous one.
+        if (previousUrl) URL.revokeObjectURL(previousUrl);
+        previousUrl = result.url;
 
-      output.innerHTML = `
-        <div class="stats">
-          <p><strong>Original:</strong> ${Compresso.formatBytes(result.originalSize)}</p>
-          <p><strong>Optimized:</strong> ${Compresso.formatBytes(result.compressedSize)}</p>
-          <p><strong>Reduction:</strong> ${result.savings}%</p>
-          <p><strong>Dimensions:</strong> ${result.width} × ${result.height}</p>
-          <p><strong>Format:</strong> ${result.format}</p>
-        </div>
-        <img src="${result.url}" alt="Optimized image" />
-      `;
+        // Built from the library's own numbers only: a file's name never goes into innerHTML.
+        output.innerHTML = `
+          <div class="stats">
+            <p><strong>Original:</strong> ${Compresso.formatBytes(result.originalSize)}</p>
+            <p><strong>Optimized:</strong> ${Compresso.formatBytes(result.compressedSize)}</p>
+            <p><strong>Reduction:</strong> ${result.savings}%</p>
+            <p><strong>Dimensions:</strong> ${result.width} × ${result.height}</p>
+            <p><strong>Format:</strong> ${result.format}</p>
+          </div>
+          <img src="${result.url}" alt="The optimized image" />
+        `;
+        status.textContent = 'Done.';
+      } catch (error) {
+        status.textContent = `Couldn't compress this image: ${error.message}`;
+      }
     });
   </script>
 </body>
