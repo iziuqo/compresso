@@ -342,6 +342,14 @@ compresso.js is free and MIT licensed. If it saves you time, you can
 [sponsor Izaias on GitHub](https://github.com/sponsors/iziuqo), once or
 monthly. Thank you.
 
+## Behind Compresso
+
+Compresso is designed and built by [Izaias Cavalcanti](https://portfolio.izaias.xyz/work/compresso), from the research that started it to this library and the free apps on iPhone and Android, which all run on compresso.js.
+
+[![Watch the 31-second Compresso launch film on YouTube](https://raw.githubusercontent.com/iziuqo/compresso/main/.github/assets/launch-film.jpg)](https://youtu.be/MeIz7RAZlbc)
+
+The [case study](https://portfolio.izaias.xyz/work/compresso) tells how a photo a government form refused became this library. The [design file on Figma Community](https://www.figma.com/community/file/1711939185360317203) holds the flows, screens, design system and prototypes, and you're welcome to duplicate it. If people using your product ever meet a “File too large” of their own, Izaias is always glad to [hear about it](https://portfolio.izaias.xyz/contact).
+
 ## License
 
 [MIT](https://github.com/iziuqo/compresso/blob/main/LICENSE) © Izaias Cavalcanti
