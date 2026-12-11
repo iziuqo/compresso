@@ -146,11 +146,14 @@ const proves = (format, [low, high]) =>
 function canEncodeSync(format) {
   try {
     const canvas = paintProof(Object.assign(document.createElement('canvas'), { width: PROOF_EDGE, height: PROOF_EDGE }));
-    return proves(format, PROOF_QUALITIES.map((quality) => {
+    const results = PROOF_QUALITIES.map((quality) => {
       const url = canvas.toDataURL(`image/${format}`, quality);
       const data = url.indexOf(',') + 1;
       return { head: atob(url.slice(data, data + (HEAD_BYTES / 3) * 4)), size: url.length };
-    }));
+    });
+    // A zero-width canvas holds no pixels: nothing a probe draws outlives it.
+    canvas.width = 0;
+    return proves(format, results);
   } catch {
     return false;
   }
@@ -160,10 +163,12 @@ function canEncodeSync(format) {
 async function canEncodeAsync(format) {
   try {
     const canvas = paintProof(new OffscreenCanvas(PROOF_EDGE, PROOF_EDGE));
-    return proves(format, await Promise.all(PROOF_QUALITIES.map(async (quality) => {
+    const results = await Promise.all(PROOF_QUALITIES.map(async (quality) => {
       const blob = await canvas.convertToBlob({ type: `image/${format}`, quality });
       return { head: String.fromCharCode(...new Uint8Array(await blob.slice(0, HEAD_BYTES).arrayBuffer())), size: blob.size };
-    })));
+    }));
+    canvas.width = 0;
+    return proves(format, results);
   } catch {
     return false;
   }

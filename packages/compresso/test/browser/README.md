@@ -59,6 +59,13 @@ draws large photo-like images on the device.
 - `fixtures.test.js` runs every committed fixture through `compress()` and
   checks the result is honest and reports the manifest's size; the eight
   orientation fixtures must come out upright; the pixel flood must be refused.
+- `memory.test.js` — nothing held after a job (CMP-07): after a 40-photo
+  batch, a failure and an abort, no canvas the page made still holds pixels,
+  and no bitmap or canvas in a pool worker either (counted by
+  `support/memory-worker.js`, the pool's worker with its allocations
+  counted). In Chromium it also checks the JS heap ends within 10% of where
+  it started; that heap leaves out bitmap and canvas pixels, which the
+  counts cover.
 - `compress.test.js` — always runs; uses the small, committed, synthetic `sample.*`
   fixtures in `test/fixtures/` so CI has real coverage without depending on personal
   photos.

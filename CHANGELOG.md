@@ -6,6 +6,19 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ## [Unreleased]
 
+### Fixed
+- **Nothing is held after a job.** Every decoded bitmap is closed when its
+  job ends, whether it succeeds, fails or is aborted, and every working
+  canvas (the halving steps, a canvas a draw failed on, the format checks'
+  small canvases, and `decodeHeic()`'s in a worker) is emptied as soon as
+  it is done with, instead of waiting for the garbage collector. A long
+  batch on an iPhone no longer piles up memory until Safari reloads the page.
+- **Fewer pool workers on phones that don't report their memory.**
+  `defaultPoolSize()` now gives 2 on a touch-first device where
+  `navigator.deviceMemory` is missing (iOS Safari, Firefox on Android), found
+  from its touch points and coarse pointer rather than its user agent.
+  Devices that report their memory are sized as before.
+
 ## [1.1.0-beta.2] — 2026-11-15
 
 Beta on the `next` tag (`npm i compresso.js@next`); `latest` stays 1.0.3.

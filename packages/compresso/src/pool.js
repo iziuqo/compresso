@@ -42,17 +42,24 @@ export function isPoolSupported() {
 
 /**
  * Memory-bound, not CPU-bound: every busy worker can be holding a decoded
- * ~12 MP bitmap. `navigator.deviceMemory` (Chromium-family only, coarse GB
- * buckets) refines the core-count-based cap where it's available; where it
- * isn't (Safari, Firefox), the core-based cap alone is the — imperfect,
- * documented — answer. A host targeting known low-RAM, high-core-count
- * hardware should pass an explicit, lower `size`.
+ * ~12 MP bitmap, about 48 MB. `navigator.deviceMemory` (Chromium-family
+ * only, coarse GB buckets) caps it at 4 on a device with 4 GB or less.
+ * Where it is missing (Safari, Firefox), a touch-first device, with more
+ * than one touch point and a coarse primary pointer, is taken for a phone
+ * and gets 2 (PERF-10): iOS Safari ends a tab long before the phone's RAM
+ * runs out, and reports neither its memory nor its model. A laptop with a
+ * touchscreen has a fine primary pointer, so it keeps its cores; an iPad
+ * without a trackpad counts as a phone, which costs it speed, not safety.
+ * No user-agent sniffing. In a worker, `navigator` has no `maxTouchPoints`,
+ * so `matchMedia` (page only) is never reached. A host that knows its
+ * hardware better should pass an explicit `size`.
  */
 export function defaultPoolSize() {
   const nav = typeof navigator === 'undefined' ? {} : navigator;
   const cores = Math.max(1, Math.min(nav.hardwareConcurrency || 4, 8));
   const mem = nav.deviceMemory;
-  return mem && mem <= 4 ? Math.min(cores, 4) : cores;
+  const phone = !mem && nav.maxTouchPoints > 1 && matchMedia('(pointer:coarse)').matches;
+  return Math.min(cores, phone ? 2 : mem <= 4 ? 4 : 8);
 }
 
 // `heicToUrl` is still accepted and does nothing: workers no longer load the codec.
