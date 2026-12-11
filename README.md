@@ -161,11 +161,9 @@ import { createPool } from 'compresso.js/pool';
 const input = document.querySelector('input[type="file"]');
 const pool = createPool();
 
-// input.files is a FileList; compressMany() takes an array.
-const files = [...input.files];
-
+// compressMany() takes input.files as it is: a FileList, an array or any iterable.
 // Files run in parallel and finish in any order, so report the whole batch.
-const results = await pool.compressMany(files, { format: 'auto' }, (e) => {
+const results = await pool.compressMany(input.files, { format: 'auto' }, (e) => {
   console.log(`${Math.round(e.overallProgress * 100)}% of ${e.totalFiles} files`);
 });
 
@@ -179,7 +177,8 @@ pool.destroy();
 
 - **Same shape everywhere.** `createPool()` never throws for lack of Worker support (or a CSP that blocks worker construction) — it silently falls back to the exact same API on the main thread. You call it unconditionally; it decides how much parallelism the environment can actually offer.
 - **Self-healing.** A worker that crashes (OOM, driver fault) or goes silent past its timeout — e.g. iOS backgrounding a tab — is detected and replaced automatically. `pool.stats().recoveries` tells you if it happened. A worker file that never loads, or a worker that keeps crashing, moves the pool to the main thread instead of retrying forever, and `pool.stats()` says so.
-- **Never a whole-batch failure.** `compressMany()` results are `Promise.allSettled`-shaped — one file failing doesn't sink the other 49.
+- **Never a whole-batch failure.** `compressMany()` results are `Promise.allSettled`-shaped — one file failing doesn't sink the other 49. The main entry has the same `compressMany()`, one file at a time on the main thread.
+- **Clear states.** Cancel with an `AbortSignal` as `signal`. After `pool.destroy()`, a call rejects at once with `kind: 'destroyed'`, so a React StrictMode double mount leaves no promise pending.
 
 Full API (`createPool` options, `pool.stats()`, CSP requirements) is in the [package README](packages/compresso/README.md#batch--workers).
 
@@ -224,9 +223,13 @@ Compresses a single image.
 | `reason` | `string \| null` | Why the result isn't what was asked: `'not-smaller'` (kept, no encode beat it), `'unsupported-format'` (this browser can't encode the asked format, so it's in the best one it can), `'animated'` (an animated GIF, APNG or WebP File or Blob, kept untouched, since a re-encode would keep only its first frame) or `'vector'` (an SVG File or Blob, kept untouched and labelled `svg`); `null` when it is |
 | `missedTarget` | `boolean` | `maxSizeMB` was out of reach even at the smallest size tried; the result is the smallest file made (or a kept source, animation or SVG larger than the target) |
 
+### `compressMany(files, options?, onProgress?)`
+
+Compress a `FileList`, an array or any iterable of files one after another, on the main thread. Same options as `compress`; `onProgress` gets `fileIndex`, `totalFiles` and `overallProgress` too. Never rejects for one file's failure: it resolves with one `Promise.allSettled`-shaped entry per file, in input order, the same as the pool's `compressMany()`, which runs them in parallel, off the main thread ([the pool](#batch--parallel-compression)).
+
 ### `compressMultiple(files, options?)`
 
-Compress an array of files one after another, on the main thread. Same options as `compress`, with an extended progress callback that includes `fileIndex`, `totalFiles`, and `overallProgress`. For many files, [the pool](#batch--parallel-compression) runs them in parallel, off the main thread.
+Deprecated: use `compressMany()`. Compresses an array of files one after another, on the main thread, and rejects at the first failure. Same options as `compress`, with an extended progress callback that includes `fileIndex`, `totalFiles`, and `overallProgress`. Kept as it is, so existing code keeps working.
 
 ### `createCompressor(defaults?)`
 
@@ -578,7 +581,7 @@ Compresso itself needs nothing beyond `script-src 'self'`. The one exception is 
 - **`img-src` needs `blob:`** if you render `result.url` directly in an `<img>` — it's an object URL, not an http(s) URL.
 - Using the CDN build (`<script src="https://unpkg.com/compresso.js/...">`) instead of installing from npm? Add `unpkg.com` to `script-src` too, or self-host the file to avoid a third-party origin in your policy.
 
-Everything else — the core compressor, `compress()`, `compressMultiple()` — is plain same-origin JS with no `eval`, no inline scripts, and no network requests, so it needs no CSP allowances beyond your app's own bundle.
+Everything else — the core compressor, `compress()`, `compressMany()` — is plain same-origin JS with no `eval`, no inline scripts, and no network requests, so it needs no CSP allowances beyond your app's own bundle.
 
 Example policy covering both the pool and HEIC input:
 

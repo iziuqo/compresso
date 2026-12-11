@@ -6,6 +6,31 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ## [Unreleased]
 
+### Added
+- **`compressMany()` on the main entry too.** `import { compressMany } from
+  'compresso.js'` takes the same files, options and `onProgress` as the
+  pool's, and resolves with one `Promise.allSettled`-shaped outcome per file,
+  running them one at a time on the main thread. `createCompressor()` has it
+  too.
+
+### Changed
+- **`compressMany()` takes `input.files` as it is.** Both entries accept a
+  `FileList`, an array or any other iterable; a single file, a string or
+  anything else that isn't a list of files still rejects with a `TypeError`.
+- **A destroyed pool says so at once.** `compress()` and `compressMany()`
+  after `pool.destroy()` reject straight away with `kind: 'destroyed'`. A job
+  still waiting for the pool's first format check when `destroy()` came used
+  to wait forever; it now rejects with `kind: 'aborted'`, as queued jobs do,
+  so a React StrictMode double mount (create, destroy, create) leaves no
+  promise pending. Jobs waiting their turn on a main-thread pool are
+  cancelled by `destroy()` too.
+
+### Deprecated
+- `pool.cancel(id)`: the pool never hands out a job's id. Pass an
+  `AbortSignal` as `signal`, which also stops a main-thread job.
+- `compressMultiple()`: use `compressMany()`. It still works as before,
+  rejecting at the first failure.
+
 ## [1.1.0-beta.2] — 2026-11-15
 
 Beta on the `next` tag (`npm i compresso.js@next`); `latest` stays 1.0.3.

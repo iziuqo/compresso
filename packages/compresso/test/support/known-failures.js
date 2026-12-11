@@ -70,7 +70,6 @@ export const KNOWN_FAILURES = {
   'COR-07/truncated-main-thread': { findings: ['COR-07'], where: BROWSERS },
   'COR-08/pool-abort-name': { findings: ['COR-08'], where: BROWSERS },
   'COR-08/decode-error-kind': { findings: ['COR-08'], where: BROWSERS },
-  'COR-10/after-destroy': { findings: ['COR-10'], where: BROWSERS },
   'COR-15/signal-type': { findings: ['COR-15'], where: BROWSERS },
   'COR-15/formatBytes': { findings: ['COR-15'], where: ['node'] },
   'CMP-17/decoded-smaller': { findings: ['CMP-17'], where: BROWSERS },
