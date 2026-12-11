@@ -67,7 +67,9 @@ export interface PoolStats {
   /**
    * Why the pool runs on the main thread; `null` while it uses workers.
    * `workers-unsupported`: no Worker or OffscreenCanvas. `worker-blocked`:
-   * constructing a worker threw (e.g. a CSP). `worker-failed-to-load`: a
+   * constructing a worker threw (e.g. a CSP), or the worker URL couldn't be
+   * resolved (a bundle without `import.meta.url`, such as an IIFE, and no
+   * `workerUrl` given). `worker-failed-to-load`: a
    * worker failed before it loaded (e.g. a 404 worker URL), so the pool
    * stopped spawning them. `worker-crashed-repeatedly`: loaded workers
    * crashed three times in a row.

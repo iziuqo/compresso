@@ -192,6 +192,19 @@ describe('createPool() — falls back when worker construction throws (e.g. CSP-
     expect(pool.stats()).toEqual({ size: 0, busy: 0, queued: 0, recoveries: 0, mode: 'main-thread', reason: 'worker-blocked' });
     await expect(pool.compress(new Blob(['x']))).resolves.toBe('RESULT');
   });
+
+  it('falls back when the worker URL cannot be resolved, as in a bundle without import.meta.url (PKG-03)', async () => {
+    vi.stubGlobal('Worker', MockWorker);
+    vi.stubGlobal('OffscreenCanvas', class {});
+    vi.stubGlobal('URL', class { constructor() { throw new TypeError("Failed to construct 'URL': Invalid URL"); } });
+    mockCompressOne.mockResolvedValueOnce('RESULT');
+
+    const pool = createPool({ size: 2 });
+    vi.unstubAllGlobals();
+    expect(pool.stats()).toEqual({ size: 0, busy: 0, queued: 0, recoveries: 0, mode: 'main-thread', reason: 'worker-blocked' });
+    expect(MockWorker.instances).toEqual([]);
+    await expect(pool.compress(new Blob(['x']))).resolves.toBe('RESULT');
+  });
 });
 
 describe('createPool() — real worker pool', () => {
