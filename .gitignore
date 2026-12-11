@@ -32,3 +32,6 @@ packages/compresso/test/bundlers/.parcel-cache/
 
 # test:types: the READMEs' snippets, extracted on every run
 packages/compresso/test/types/readme/snippets/
+
+# The CommonJS declarations, copied from types/*.d.ts by the build (rollup.config.mjs)
+packages/compresso/types/*.d.cts

@@ -81,6 +81,10 @@ Or as an ES module, straight from jsDelivr (it rewrites the optional HEIC decode
 </script>
 ```
 
+`compresso.js` and `compresso.js/plan` work with both `import` and `require()`, with types for each.
+`compresso.js/pool` is ESM-only: its workers are module workers, found next to it through
+`import.meta.url`, so load it with `import`.
+
 ## Quick Start
 
 ```js

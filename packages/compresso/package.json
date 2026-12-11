@@ -9,18 +9,47 @@
   "types": "types/index.d.ts",
   "exports": {
     ".": {
-      "import": "./dist/compresso.mjs",
-      "require": "./dist/compresso.cjs",
-      "types": "./types/index.d.ts"
+      "import": {
+        "types": "./types/index.d.ts",
+        "default": "./dist/compresso.mjs"
+      },
+      "require": {
+        "types": "./types/index.d.cts",
+        "default": "./dist/compresso.cjs"
+      },
+      "default": {
+        "types": "./types/index.d.ts",
+        "default": "./dist/compresso.mjs"
+      }
     },
     "./pool": {
-      "import": "./dist/compresso.pool.mjs",
-      "types": "./types/pool.d.ts"
+      "types": "./types/pool.d.ts",
+      "default": "./dist/compresso.pool.mjs"
     },
     "./plan": {
-      "import": "./dist/compresso.plan.mjs",
-      "require": "./dist/compresso.plan.cjs",
-      "types": "./types/plan.d.ts"
+      "import": {
+        "types": "./types/plan.d.ts",
+        "default": "./dist/compresso.plan.mjs"
+      },
+      "require": {
+        "types": "./types/plan.d.cts",
+        "default": "./dist/compresso.plan.cjs"
+      },
+      "default": {
+        "types": "./types/plan.d.ts",
+        "default": "./dist/compresso.plan.mjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "typesVersions": {
+    "*": {
+      "pool": [
+        "./types/pool.d.ts"
+      ],
+      "plan": [
+        "./types/plan.d.cts"
+      ]
     }
   },
   "files": [
@@ -89,6 +118,19 @@
   "homepage": "https://compresso.izaias.xyz",
   "bugs": {
     "url": "https://github.com/iziuqo/compresso/issues"
+  },
+  "funding": [
+    {
+      "type": "github",
+      "url": "https://github.com/sponsors/iziuqo"
+    },
+    {
+      "type": "buymeacoffee",
+      "url": "https://buymeacoffee.com/iziuqo"
+    }
+  ],
+  "engines": {
+    "node": ">=18"
   },
   "devDependencies": {
     "@rollup/plugin-terser": "^1.0.2",

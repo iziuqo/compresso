@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import * as main from '../src/index.js';
 import * as pool from '../src/pool.js';
@@ -79,5 +80,28 @@ describe('isHeicSource() and detectFormat()', () => {
     expect(main.detectFormat('https://example.com/a.webp')).toBe('webp');
     expect(main.detectFormat(new Blob([], { type: 'image/png' }))).toBe('png');
     expect(main.detectFormat(new File([], 'a.avif'))).toBe('avif');
+  });
+});
+
+/**
+ * The exports map (PKG-07, PKG-10). The built files are checked by
+ * test/bundlers, with publint and attw; these need no build.
+ */
+describe('package.json exports', () => {
+  const require = createRequire(import.meta.url);
+  const pkg = require('../package.json');
+
+  it("lets require('compresso.js/package.json') read the manifest", () => {
+    expect(require('compresso.js/package.json')).toEqual(pkg);
+  });
+
+  it('lists types first and a default last in every condition, as resolvers read them in order', () => {
+    const conditions = (target) => (typeof target === 'string' ? [] : [Object.keys(target), ...Object.values(target).flatMap(conditions)]);
+    for (const [entry, target] of Object.entries(pkg.exports)) {
+      for (const keys of conditions(target)) {
+        if (keys.includes('types')) expect(keys[0], `${entry}: types first`).toBe('types');
+        expect(keys.at(-1), `${entry}: default last`).toBe('default');
+      }
+    }
   });
 });
