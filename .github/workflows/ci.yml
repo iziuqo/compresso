@@ -39,6 +39,8 @@ jobs:
 
       - run: npm ci
       - run: npm run build:lib
+      # Every built file parses as ES2020, the syntax the documented floor reads.
+      - run: npm run test:lib:syntax
 
   test:
     runs-on: ubuntu-latest
