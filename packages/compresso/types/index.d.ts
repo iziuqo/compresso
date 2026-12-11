@@ -193,12 +193,15 @@ export function getBestFormat(): string;
 /**
  * Detect the format of a file from its MIME type or extension, in canonical
  * names (`'jpeg'`, never `'jpg'`), or `null` when neither names a known one.
+ * A URL is read by its path: `'photo.jpg?w=200#x'` is `'jpeg'`.
  */
 export function detectFormat(file: File | Blob | string): string | null;
 
 /**
- * Heuristic check for whether a source is HEIC/HEIF (by MIME type or extension).
- * Useful for showing a "converting…" hint before the lazy codec loads.
+ * Heuristic check for whether a source is HEIC/HEIF (by MIME type or extension;
+ * a URL's query string and hash are ignored). Reads no bytes, so a Blob with
+ * neither a type nor a name gives `false`; `compress()` still decodes one whose
+ * bytes are HEIC. Useful for showing a "converting…" hint before the lazy codec loads.
  */
 export function isHeicSource(source: File | Blob | string): boolean;
 
@@ -209,6 +212,9 @@ export function isHeicSource(source: File | Blob | string): boolean;
 export function decodeHeic(source: File | Blob | string): Promise<Blob>;
 
 /**
- * Format bytes into a human-readable string.
+ * Format bytes into a human-readable string, in base 1024: `KB` is 1,024 bytes
+ * (a KiB), up to `TB`. Whole bytes, one decimal past them (`'1.5 KB'`); a value
+ * that rounds to 1,024 of a unit moves up one (`'1.0 MB'`). Negatives keep their
+ * sign, and a value that isn't a finite number gives `'0 B'`.
  */
 export function formatBytes(bytes: number): string;
