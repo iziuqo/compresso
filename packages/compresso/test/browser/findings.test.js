@@ -121,10 +121,30 @@ describe('correctness findings', () => {
     await expectHonestResult(await compress(source, { format: 'jpeg', maxWidth: 60 }), source);
   });
 
-  itTracked('COR-07/truncated-main-thread', 'a truncated JPEG is rejected on the main thread, as in the pool', async () => {
-    const outcome = await settled(compress(await fixture('photo-truncated.jpg')));
-    expect(outcome, 'COR-07 a truncated JPEG must reject').toBeInstanceOf(Error);
+  it('COR-07: a truncated JPEG is rejected on the main thread and in the pool, never drawn half blank', async () => {
+    const source = await fixture('photo-truncated.jpg');
+    const pool = createPool({ size: 1 });
+    try {
+      const [main, worker] = [await settled(compress(source)), await settled(pool.compress(source))];
+      expect(main, 'COR-07 the main thread rejects it as undecodable').toMatchObject({ kind: 'decode' });
+      expect(worker, 'COR-07 the pool rejects it as undecodable').toMatchObject({ kind: 'decode', message: main.message });
+    } finally {
+      pool.destroy();
+    }
   });
+
+  it('API-06, PERF-09: a 12 MP photo resized to 2048 px gives the same bytes on the main thread and in the pool', async () => {
+    const source = await generatedImage(4000, 3000);
+    const options = { format: 'jpeg', maxWidth: 2048, maxHeight: 2048 };
+    const pool = createPool({ size: 1 });
+    try {
+      const [main, worker] = [await compress(source, options), await pool.compress(source, options)];
+      expect([main.width, main.height]).toEqual([2048, 1536]);
+      expect(sameBytes(await bytesOf(main.blob), await bytesOf(worker.blob)), 'API-06 one decoder, one result').toBe(true);
+    } finally {
+      pool.destroy();
+    }
+  }, 60000);
 
   itTracked('COR-08/pool-abort-name', 'a pool cancel is an AbortError, as from compress()', async () => {
     const pool = createPool({ size: 1 });
