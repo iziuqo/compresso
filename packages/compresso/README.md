@@ -134,7 +134,10 @@ except in Safari, which decodes it itself.
 | `maxSizeMB` | `number` | source size² | Target file size in MB: quality is lowered, then the size steps down; the result's `missedTarget` says when it's out of reach |
 | `maxInputPixels` | `number` | `100_000_000` | Max decodable input resolution (width × height). Guards against a crafted file declaring an enormous resolution from a tiny file. `Infinity` to disable |
 | `onProgress` | `function` | — | Progress callback |
+| `backgroundColor` | `string` | `'#ffffff'` | CSS color behind transparent pixels in JPEG output |
 | `signal` | `AbortSignal` | — | Cancel compression |
+
+`undefined` or `null` for any option means its default, on the main thread and in the pool alike. A value that would break the output, such as `maxWidth: 0` or `quality: 'high'`, rejects with a `TypeError` naming the option, the value and what it accepts ([RFC 0002](https://github.com/iziuqo/compresso/blob/main/rfcs/0002-one-place-that-reads-options.md)).
 
 ¹ Original resolution is kept by default. The one exception: when neither `maxWidth` nor `maxHeight` is set **and** the browser can't encode WebP/AVIF (auto-format falls back to JPEG — e.g. Safari), output is capped to a **2048px long edge**, because a full-resolution JPEG re-encode could otherwise grow larger than the original. The cap never takes the short edge below 720px for shapes up to 32:1, so a long screenshot or a panorama stays readable. Browsers with a modern format keep the original dimensions. Set either axis to constrain it yourself, or pass `maxWidth: Infinity` to never cap. In every case output stays inside what can really be made: each format's edge limit (WebP holds 16,383px, and every format stays within 32,767px, the most every engine's canvas holds) and the canvas the browser really gives (an iPhone on iOS 17 holds about 16.7 MP, so a 24 MP photo comes back at about 12 MP there). `width` and `height` always report what was encoded.
 

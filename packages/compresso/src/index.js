@@ -1,4 +1,9 @@
+/**
+ * compresso.js — the main entry: `compress()` and the helpers built on it.
+ * Options are read in one place, options.js (RFC 0002).
+ */
 import { compress } from './compress.js';
+import { normalizeOptions } from './options.js';
 
 export { compress };
 export { isFormatSupported, getBestFormat, detectFormat } from './utils.js';
@@ -6,48 +11,38 @@ export { isHeicSource, decodeHeic } from './heic.js';
 // Capability injection — lets a worker reuse the main thread's format detection.
 export { __setCapabilities, __resetCapabilities } from './platform.js';
 
-export function compressFile(file, options = {}) {
-  return compress(file, options);
-}
+/** The same as `compress()`, under its 1.0 name. */
+export const compressFile = compress;
 
-export async function compressMultiple(files, options = {}) {
+/** Compress files one after another, with progress across the batch. */
+export async function compressMultiple(files, options) {
   const results = [];
   const total = files.length;
-
+  const onProgress = options?.onProgress;
   for (let i = 0; i < total; i++) {
-    const fileOpts = {
+    results.push(await compress(files[i], {
       ...options,
-      onProgress: options.onProgress
-        ? ({ progress, stage }) => {
-            options.onProgress({
-              progress,
-              stage,
-              fileIndex: i,
-              totalFiles: total,
-              overallProgress: (i + progress) / total,
-            });
-          }
-        : null,
-    };
-
-    results.push(await compress(files[i], fileOpts));
+      onProgress: onProgress && ((event) => onProgress({ ...event, fileIndex: i, totalFiles: total, overallProgress: (i + event.progress) / total })),
+    }));
   }
-
   return results;
 }
 
-export function createCompressor(defaults = {}) {
+/**
+ * A compressor with preset options. A call's own options win, except where
+ * they are `undefined` or `null`, which keep the preset (RFC 0002). Async, so
+ * an option that would break the output rejects rather than throws.
+ */
+export function createCompressor(presets) {
   return {
-    compress: (source, options = {}) =>
-      compress(source, { ...defaults, ...options }),
-    compressMultiple: (files, options = {}) =>
-      compressMultiple(files, { ...defaults, ...options }),
+    compress: async (source, options) => compress(source, normalizeOptions(options, presets)),
+    compressMultiple: async (files, options) => compressMultiple(files, normalizeOptions(options, presets)),
   };
 }
 
+/** `bytes` for people: `1536` → `'1.5 KB'`. */
 export function formatBytes(bytes) {
-  if (bytes === 0) return '0 B';
-  const units = ['B', 'KB', 'MB', 'GB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(1024));
-  return `${(bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+  // `bytes &&`: log(0) is -Infinity.
+  const unit = bytes && Math.floor(Math.log(bytes) / Math.log(1024));
+  return `${(bytes / 1024 ** unit).toFixed(unit && 1)} ${['B', 'KB', 'MB', 'GB'][unit]}`;
 }
