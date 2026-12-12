@@ -6,6 +6,14 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ## [Unreleased]
 
+### Added
+- **`VideoSource.audioBitrate` in `compresso.js/plan`.** A host that copies
+  the sound track as is (browsers without an AAC encoder do) now tells the
+  video planner its bitrate, and `fitVideo` sets exactly that aside for sound
+  instead of planning a 96 or 64 kbps re-encode. A 1080p clip with a 241 KB
+  copied sound track now fits under 0.5 MB in one pass; before, it missed by
+  7% and needed the correction pass.
+
 ## [1.1.0-beta.2] — 2026-11-15
 
 Beta on the `next` tag (`npm i compresso.js@next`); `latest` stays 1.0.3.
