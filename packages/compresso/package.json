@@ -40,6 +40,8 @@
     "test:watch": "vitest --project unit",
     "test:browser": "vitest run --project browser",
     "test:dist": "vitest run --project dist",
+    "test:speed": "COMPRESSO_SPEED=check vitest run --project browser test/browser/benchmark.test.js",
+    "test:speed:record": "COMPRESSO_SPEED=record vitest run --project browser test/browser/benchmark.test.js",
     "test:bundlers": "vitest run --project bundlers",
     "test:lab": "vitest run --project lab",
     "test:coverage": "vitest run --coverage --project unit --project \"browser (chromium)\"",
@@ -92,6 +94,7 @@
   },
   "devDependencies": {
     "@rollup/plugin-terser": "^1.0.2",
+    "@size-limit/esbuild": "^14.3.0",
     "@size-limit/file": "^14.3.0",
     "@vitest/browser": "^5.1.0",
     "@vitest/browser-playwright": "^5.1.0",
@@ -109,26 +112,72 @@
   "sideEffects": false,
   "size-limit": [
     {
-      "name": "main entry (import { compress } from 'compresso.js')",
+      "name": "import { compress } from 'compresso.js'",
       "path": "dist/compresso.mjs",
+      "import": "{ compress }",
+      "ignore": [
+        "heic-to"
+      ],
       "limit": "5.25 KB",
       "gzip": true
     },
     {
-      "name": "pool entry (import { createPool } from 'compresso.js/pool')",
+      "name": "dist/compresso.mjs, the whole file (every export of 'compresso.js', unbundled)",
+      "path": "dist/compresso.mjs",
+      "disablePlugins": [
+        "@size-limit/esbuild"
+      ],
+      "limit": "5.25 KB",
+      "gzip": true
+    },
+    {
+      "name": "import { createPool } from 'compresso.js/pool'",
       "path": "dist/compresso.pool.mjs",
+      "import": "{ createPool }",
+      "ignore": [
+        "heic-to"
+      ],
+      "limit": "7 KB",
+      "gzip": true
+    },
+    {
+      "name": "dist/compresso.pool.mjs, the whole file (every export of 'compresso.js/pool', unbundled)",
+      "path": "dist/compresso.pool.mjs",
+      "disablePlugins": [
+        "@size-limit/esbuild"
+      ],
       "limit": "6.5 KB",
       "gzip": true
     },
     {
-      "name": "worker script (dist/worker.js, loaded by the pool, not imported directly)",
+      "name": "dist/worker.js, the whole file (the pool loads it into each worker; never imported)",
       "path": "dist/worker.js",
+      "disablePlugins": [
+        "@size-limit/esbuild"
+      ],
       "limit": "5.25 KB",
       "gzip": true
     },
     {
-      "name": "plan entry, photo and video (import { planPhoto, planVideo } from 'compresso.js/plan')",
+      "name": "import { planPhoto } from 'compresso.js/plan'",
       "path": "dist/compresso.plan.mjs",
+      "import": "{ planPhoto }",
+      "limit": "1 KB",
+      "gzip": true
+    },
+    {
+      "name": "import { planVideo } from 'compresso.js/plan'",
+      "path": "dist/compresso.plan.mjs",
+      "import": "{ planVideo }",
+      "limit": "1.25 KB",
+      "gzip": true
+    },
+    {
+      "name": "dist/compresso.plan.mjs, the whole file (every export of 'compresso.js/plan', unbundled)",
+      "path": "dist/compresso.plan.mjs",
+      "disablePlugins": [
+        "@size-limit/esbuild"
+      ],
       "limit": "2 KB",
       "gzip": true
     }

@@ -188,6 +188,21 @@ yourself. Use `isPoolSupported()` only if you want to decide whether to *show* a
 the pool itself works correctly either way. Every `compress()` option, including `maxInputPixels`
 (see [Options](#options)), applies identically on the pool path.
 
+**Send photos above a few megapixels to the pool, even one at a time.** `compress()` decodes,
+resizes and encodes on the page's own thread, and for a large photo that freezes the page long
+enough to drop frames. Measured in headless Chromium 158 on a 4-core cloud machine:
+
+| Photo, JPEG to WebP | Total time | Longest the page was blocked |
+|---|---|---|
+| 12 MP, `compress()` | 0.8 s | 0.09 s |
+| 12 MP, `pool.compress()` | 0.8 s | 0.01 s |
+| 48 MP, `compress()` | 2.8 s | 0.3 s |
+| 48 MP, `pool.compress()` | 2.8 s | 0.01 s |
+
+The pool takes as long but leaves the page responsive. A 48 MP photo also holds about 190 MB of
+decoded pixels (8000 × 6000 × 4 bytes) while it's worked on. Phones are slower than this machine,
+and Firefox and Safari are not measured yet.
+
 ### API
 
 | | |
