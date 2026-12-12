@@ -6,6 +6,71 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ## [Unreleased]
 
+### Added
+- **`compressMany()` on the main entry too.** `import { compressMany } from
+  'compresso.js'` takes the same files, options and `onProgress` as the
+  pool's, and resolves with one `Promise.allSettled`-shaped outcome per file,
+  running them one at a time on the main thread. `createCompressor()` has it
+  too.
+- **Every error has a stable `code`**, the same from `compress()` and from
+  the pool: `'decode-failed'`, `'fetch-failed'`, `'too-large'`,
+  `'invalid-option'` and eight more, in a table in the README and in the
+  types (`ErrorCode`). Each failure is a `CompressoError`, exported from both
+  entries, whose short message names the cause and links the code's
+  docs page, which gives the fix, with the browser's own error as `cause`. `kind` keeps its 1.x
+  values. Option `TypeError`s stay `TypeError`s, with `code:
+  'invalid-option'`.
+
+### Changed
+- **A value that would break the output rejects with a `TypeError`** naming
+  the option, the value and what it accepts, before any work:
+  `maxWidth`, `maxHeight` or `maxInputPixels` of 0, below 0 or not a number
+  (it gave a 1 × 1 image, refused every file, or turned the guard off), a
+  `quality` that isn't a number, a `format` that isn't a string. Values merely
+  clamped or ignored today, such as `quality: 80`, keep working in 1.x; the
+  RFC lists them for 2.0. Every option's type docs now give its unit, range
+  and default.
+- **`compressMany()` takes `input.files` as it is.** Both entries accept a
+  `FileList`, an array or any other iterable; a single file, a string or
+  anything else that isn't a list of files still rejects with a `TypeError`.
+- **A destroyed pool says so at once.** `compress()` and `compressMany()`
+  after `pool.destroy()` reject straight away with `kind: 'destroyed'`. A job
+  still waiting for the pool's first format check when `destroy()` came used
+  to wait forever; it now rejects with `kind: 'aborted'`, as queued jobs do,
+  so a React StrictMode double mount (create, destroy, create) leaves no
+  promise pending. Jobs waiting their turn on a main-thread pool are
+  cancelled by `destroy()` too.
+- **A cancel rejects with the signal's `reason`**, as `fetch()` does, when
+  you abort with one (`controller.abort(reason)`); otherwise with an
+  `AbortError`, which keeps `kind: 'aborted'`. Messages now end with the
+  docs link: match on `code`, not on the text.
+- **A URL source is fetched first on the main thread too**, as in the pool,
+  so both paths read the same bytes and report the same error.
+
+### Deprecated
+- `pool.cancel(id)`: the pool never hands out a job's id. Pass an
+  `AbortSignal` as `signal`, which also stops a main-thread job.
+- `compressMultiple()`: use `compressMany()`. It still works as before,
+  rejecting at the first failure.
+
+### Fixed
+- **An option set to `undefined` or `null` gets its default, on every path**
+  ([RFC 0002](rfcs/0002-one-place-that-reads-options.md)). `compress()` and
+  the pool now read options in one place. Before, `{ maxInputPixels: undefined }`
+  turned the pixel-flood guard off on the main thread, `{ format: undefined }`
+  threw, `{ backgroundColor: undefined }` gave JPEG a black background, and
+  in the pool `{ maxInputPixels: null }` refused every file. A
+  `createCompressor()` call's `undefined` now keeps the preset, too. Only an
+  explicit `maxInputPixels: Infinity` turns the guard off.
+- **A pool cancel is an `AbortError`**, as from `compress()`; it was a plain
+  `Error`. And the pool no longer guesses an error's `kind` from its message
+  text: the worker sends the error itself, so an undecodable file has the
+  same `kind` on both paths (it had none on the main thread), and an encode
+  failure is no longer reported as `kind: 'decode'`.
+- **A URL that 404s reports a fetch failure** (`code: 'fetch-failed'`), not
+  an undecodable image. Every fetch now checks the response, the HEIC
+  codec's included.
+
 ## [1.1.0-beta.2] — 2026-11-15
 
 Beta on the `next` tag (`npm i compresso.js@next`); `latest` stays 1.0.3.

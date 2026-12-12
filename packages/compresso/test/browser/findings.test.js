@@ -74,30 +74,71 @@ describe('correctness findings', () => {
     await expectHonestResult(result, source);
   });
 
-  describe('COR-03: an explicit undefined option behaves like an omitted one', () => {
-    // `base` makes the default observable: Chromium's default WebP quality
-    // happens to equal the library's, so `quality` is compared as JPEG.
-    const same = async (option, base = {}) => {
-      const source = await fixture('photo.jpg');
-      const plain = await compress(source, base);
-      const result = await compress(source, { ...base, [option]: undefined });
-      expect([result.format, result.compressedSize], `COR-03 ${option}`).toEqual([plain.format, plain.compressedSize]);
-    };
-    itTracked('COR-03/format', '{ format: undefined }', () => same('format'));
-    itTracked('COR-03/quality', '{ quality: undefined }', () => same('quality', { format: 'jpeg' }));
-    itTracked('COR-03/maxSizeMB', '{ maxSizeMB: undefined }', () => same('maxSizeMB'));
-    itTracked('COR-03/maxWidth', '{ maxWidth: undefined }', () => same('maxWidth'));
-    itTracked('COR-03/backgroundColor', '{ backgroundColor: undefined } still fills transparency white', async () => {
-      const source = await fileFrom(transparentUrl, 'transparent.png', 'image/png');
-      const plain = await compress(source, { format: 'jpeg' });
-      const result = await compress(source, { format: 'jpeg', backgroundColor: undefined });
-      expect(await bytesOf(result.blob), 'COR-03 backgroundColor').toEqual(await bytesOf(plain.blob));
+  // The six cases, on compress() and through the pool's workers, with
+  // `undefined` and with `null` (RFC 0002).
+  for (const path of ['compress', 'pool']) {
+    for (const empty of [undefined, null]) {
+      describe(`COR-03: an explicit ${empty} option behaves like an omitted one (${path})`, () => {
+        let pool;
+        afterEach(() => {
+          pool?.destroy();
+          pool = null;
+        });
+        const run = (source, options) => {
+          if (path === 'compress') return compress(source, options);
+          pool ??= createPool({ size: 1 });
+          return pool.compress(source, options);
+        };
+        // `base` makes the default observable: Chromium's default WebP quality
+        // happens to equal the library's, so `quality` is compared as JPEG.
+        const same = async (option, base = {}) => {
+          const source = await fixture('photo.jpg');
+          const plain = await run(source, base);
+          const result = await run(source, { ...base, [option]: empty });
+          expect([result.format, result.compressedSize, result.width], `COR-03 ${option}`).toEqual([plain.format, plain.compressedSize, plain.width]);
+        };
+        it(`{ format: ${empty} }`, () => same('format'));
+        it(`{ quality: ${empty} }`, () => same('quality', { format: 'jpeg' }));
+        it(`{ maxSizeMB: ${empty} }`, () => same('maxSizeMB'));
+        it(`{ maxWidth: ${empty} }`, () => same('maxWidth'));
+        it(`{ backgroundColor: ${empty} } still fills transparency white`, async () => {
+          const source = await fileFrom(transparentUrl, 'transparent.png', 'image/png');
+          const plain = await run(source, { format: 'jpeg' });
+          const result = await run(source, { format: 'jpeg', backgroundColor: empty });
+          expect(await bytesOf(result.blob), 'COR-03 backgroundColor').toEqual(await bytesOf(plain.blob));
+        });
+        it(`{ maxInputPixels: ${empty} } keeps the pixel-flood guard on`, async () => {
+          const error = await settled(run(await fixture('pixel-flood.png'), { maxInputPixels: empty }));
+          expect(error?.kind, 'COR-03 maxInputPixels').toBe('too-large');
+        });
+      });
+    }
+
+    it(`API-03: a value that would break the output rejects with a TypeError naming it (${path})`, async () => {
+      const pool = path === 'pool' ? createPool({ size: 1 }) : null;
+      try {
+        const source = await fixture('sample.jpg');
+        const run = (options) => settled(pool ? pool.compress(source, options) : compress(source, options));
+        for (const [options, message] of [
+          [{ maxWidth: 0 }, 'maxWidth must be above 0, got 0'],
+          [{ maxHeight: -1 }, 'maxHeight must be above 0, got -1'],
+          [{ maxInputPixels: NaN }, 'maxInputPixels must be above 0, got NaN'],
+          [{ quality: 'high' }, 'quality must be from 0 to 1, got high'],
+          [{ format: 42 }, "format must be 'auto' or a format name, got 42"],
+        ]) {
+          const error = await run(options);
+          expect(error, JSON.stringify(options)).toBeInstanceOf(TypeError);
+          expect(error).toMatchObject({ code: 'invalid-option', message: `${message} (https://compresso.izaias.xyz/docs/errors#invalid-option)` });
+        }
+        // Clamped or ignored today, so still working in 1.x (RFC 0002's 2.0 list).
+        for (const options of [{ quality: 80 }, { maxSizeMB: 0 }, { maxWidth: '32' }]) {
+          expect((await run(options)).compressedSize, JSON.stringify(options)).toBeGreaterThan(0);
+        }
+      } finally {
+        pool?.destroy();
+      }
     });
-    itTracked('COR-03/maxInputPixels', '{ maxInputPixels: undefined } keeps the pixel-flood guard on', async () => {
-      const error = await settled(compress(await fixture('pixel-flood.png'), { maxInputPixels: undefined }));
-      expect(error?.kind, 'COR-03 maxInputPixels').toBe('too-large');
-    });
-  });
+  }
 
   // Each GPS fixture takes one path: re-encoded, or kept because no encode beats it.
   for (const [file, kept] of [['photo-gps.jpg', false], ['photo-gps-compact.jpg', true], ['photo-gps.webp', true]]) {

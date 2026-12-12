@@ -1,4 +1,5 @@
-import { isHeicSource, sniffHeicMagic } from './heic.js';
+import { fail } from './errors.js';
+import { blobOf, isHeicSource, sniffHeicMagic } from './heic.js';
 
 /**
  * Platform seam — the ONLY module that touches host I/O. The pipeline
@@ -18,22 +19,13 @@ const isWorker = typeof document === 'undefined';
 
 /* ------------------------------------------------------------------ decode */
 
-function loadElement(source) {
+function loadElement(blob) {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    if (typeof source === 'string') {
-      img.crossOrigin = 'anonymous';
-      img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error('Failed to load image'));
-      img.src = source;
-    } else if (source instanceof Blob) {
-      const url = URL.createObjectURL(source);
-      img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
-      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Failed to load image')); };
-      img.src = url;
-    } else {
-      reject(new Error('Invalid source: expected a File, Blob or URL'));
-    }
+    const url = URL.createObjectURL(blob);
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = (event) => { URL.revokeObjectURL(url); reject(event); };
+    img.src = url;
   });
 }
 
@@ -72,14 +64,17 @@ async function shouldDecodeHeic(source) {
  * (free on Safari/iOS, the common path everywhere); only HEIC/HEIF sources fall
  * back to `decodeHeic`, which resolves to an `ImageBitmap`. Dimensions are
  * returned explicitly so the rest of the pipeline never reads `.naturalWidth`.
+ * A URL is fetched first on both paths, so a 404 says so on both (COR-17).
  */
 export async function decode(source, decodeHeic) {
-  const blob = isWorker && !(source instanceof Blob) ? await (await fetch(source)).blob() : source;
+  const blob = await blobOf(source);
   let image;
   try {
     image = await (isWorker ? loadBitmap(blob) : loadElement(blob));
   } catch (err) {
-    if (!(await shouldDecodeHeic(blob))) throw err;
+    if (!(await shouldDecodeHeic(blob))) {
+      throw fail('decode-failed', 'Failed to load image', err);
+    }
     image = await decodeHeic(blob);
   }
   return { image, width: image.naturalWidth ?? image.width, height: image.naturalHeight ?? image.height };
@@ -98,15 +93,17 @@ export function createCanvas(width, height) {
   return { canvas, ctx };
 }
 
-/** Encode a canvas to a Blob. Handles both `HTMLCanvasElement` and `OffscreenCanvas`. */
+/**
+ * Encode a canvas to a Blob. Handles both `HTMLCanvasElement` and
+ * `OffscreenCanvas`, and fails the same way on both: a throw, or `toBlob`'s
+ * `null`, is `'encode-failed'`.
+ */
 export function encode(canvas, mimeType, quality) {
-  if (canvas.convertToBlob) return canvas.convertToBlob({ type: mimeType, quality });
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error(`Failed to encode image as ${mimeType}`))),
-      mimeType,
-      quality
-    );
+  return (canvas.convertToBlob
+    ? canvas.convertToBlob({ type: mimeType, quality })
+    : new Promise((resolve) => canvas.toBlob(resolve, mimeType, quality))
+  ).then((blob) => blob || Promise.reject()).catch((err) => {
+    throw fail('encode-failed', `Failed to encode image as ${mimeType}`, err);
   });
 }
 

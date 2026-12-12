@@ -111,25 +111,25 @@
     {
       "name": "main entry (import { compress } from 'compresso.js')",
       "path": "dist/compresso.mjs",
-      "limit": "5.25 KB",
+      "limit": "5.8 KB",
       "gzip": true
     },
     {
       "name": "pool entry (import { createPool } from 'compresso.js/pool')",
       "path": "dist/compresso.pool.mjs",
-      "limit": "6.5 KB",
+      "limit": "6.95 KB",
       "gzip": true
     },
     {
       "name": "worker script (dist/worker.js, loaded by the pool, not imported directly)",
       "path": "dist/worker.js",
-      "limit": "5.25 KB",
+      "limit": "5.35 KB",
       "gzip": true
     },
     {
       "name": "plan entry, photo and video (import { planPhoto, planVideo } from 'compresso.js/plan')",
       "path": "dist/compresso.plan.mjs",
-      "limit": "2 KB",
+      "limit": "1.95 KB",
       "gzip": true
     }
   ]

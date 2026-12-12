@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { server } from 'vitest/browser';
 import { createPool, isPoolSupported } from '../../src/pool.js';
-import { compress, compressMultiple } from '../../src/index.js';
+import { compress, compressMany, compressMultiple } from '../../src/index.js';
 import { FIXTURES, fixture } from './support/fixtures.js';
 import { expectHonestResult } from './support/honest.js';
 
@@ -130,6 +130,44 @@ describe.skipIf(skipOnWebKit)('createPool() — real engine, committed fixtures'
       expect(events.at(-1).overallProgress).toBeCloseTo(1, 1);
     } finally {
       pool.destroy();
+    }
+  });
+});
+
+describe.skipIf(skipOnWebKit)('createPool() — clear states, real workers', () => {
+  /** A real FileList, as `input.files` gives one. */
+  const fileList = (files) => {
+    const transfer = new DataTransfer();
+    for (const file of files) transfer.items.add(file);
+    return transfer.files;
+  };
+
+  it('compressMany() takes input.files as it is, on the pool and on the main entry', async () => {
+    const jpeg = await fixture('sample.jpg');
+    const png = await fixture('sample.png');
+    const pool = createPool({ size: 2 });
+    try {
+      for (const results of [await pool.compressMany(fileList([jpeg, png])), await compressMany(fileList([jpeg, png]))]) {
+        expect(results.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']);
+        await expectHonestResult(results[1].value, png);
+      }
+    } finally {
+      pool.destroy();
+    }
+  });
+
+  it('a React StrictMode double mount (create, destroy, create) leaves no pending promise', async () => {
+    const file = await fixture('sample.jpg');
+    const first = createPool({ size: 1 });
+    const firstJob = first.compress(file);
+    first.destroy();
+    const second = createPool({ size: 1 });
+    try {
+      await expect(firstJob).rejects.toMatchObject({ kind: 'aborted' });
+      await expect(first.compress(file)).rejects.toMatchObject({ kind: 'destroyed' });
+      await expectHonestResult(await second.compress(file), file);
+    } finally {
+      second.destroy();
     }
   });
 });
