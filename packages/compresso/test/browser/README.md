@@ -76,3 +76,14 @@ draws large photo-like images on the device.
   browser-mode dev server breaks a dynamic `import()` made inside a worker
   ([vitest-dev/vitest#6552](https://github.com/vitest-dev/vitest/issues/6552)).
   Workers no longer import the HEIC codec: the page decodes for them.
+
+## The conformance suite
+
+`conformance.test.js` runs `../conformance/invariants.js`: the seven promises
+every path keeps (never bigger, never broken, honest, clean cancel, bounded
+memory, same plan, fails closed), each on `compress()` on the main thread, the
+pool and a page's own canvas host through `compresso.js/plan`. The file takes
+the library as an argument and imports no test framework, so the browser
+project runs it on `src/`, the dist project on the build, and the device lab
+page (`lab/`, check `conformance`) runs the same file on a phone. Each check
+returns the problems it found, as sentences; none is a pass.
