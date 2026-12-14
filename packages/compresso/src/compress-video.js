@@ -16,6 +16,13 @@
  * Chromium and Firefox have no AAC encoder and a copy costs no quality; the
  * planner is told its bitrate (`VideoSource.audioBitrate`) and budgets for
  * it. Sound MP4 can't hold is re-encoded at the bitrate the planner chose.
+ *
+ * Big files (E16.3): the source is read in place, a slice at a time, never
+ * loaded whole. The output goes to memory for a small source, and for a big
+ * one to the origin private file system (OPFS), so a 1 GB clip never holds
+ * its MP4 in RAM. Both keep "fast start" (the index first, so a player can
+ * begin before the end arrives): memory by writing the index last into the
+ * front, disk by reserving room for it up front.
  */
 import { throwIfAborted } from './host.js';
 import { planVideo } from './plan.js';
@@ -27,6 +34,18 @@ const CODECS = { h264: 'avc', hevc: 'hevc', vp9: 'vp9', av1: 'av1' };
 const PROBE_SIZE = { width: 1920, height: 1080 };
 /** Packets read to estimate a track's frame rate and bitrate. */
 const STATS_PACKETS = 300;
+/** The output's MIME type. */
+const MP4 = 'video/mp4';
+/** With `storage: 'auto'`, a source bigger than this writes its output to disk, not memory. */
+const DISK_THRESHOLD = 128 * MB;
+/** The OPFS folder disk outputs are written to. */
+const DISK_FOLDER = 'compresso.js-video';
+/**
+ * Disk outputs older than this are left over from earlier pages and are
+ * deleted. A day, not "any not made here", so another open tab's file is
+ * never deleted while that tab still uploads it.
+ */
+const DISK_LEFTOVER_AGE_MS = 24 * 60 * 60 * 1000;
 
 let mediabunny;
 /** Mediabunny, loaded once, on first use, from the app's own install. */
@@ -84,14 +103,14 @@ export async function canCompressVideo(source, { codecs = Object.keys(CODECS) } 
  * the source, as MP4. See types/video.d.ts for the options and the result.
  */
 export async function compressVideo(source, options = {}) {
-  const { maxSizeMB, quality, maxLongEdge, maxFps, audio = true, codecs = ['h264'], signal, onProgress } = options;
+  const { maxSizeMB, quality, maxLongEdge, maxFps, audio = true, codecs = ['h264'], storage = 'auto', signal, onProgress } = options;
   const missing = missingWebCodecs();
   if (missing) throw new Error('compresso.js/video needs WebCodecs, which this browser does not have');
   throwIfAborted(signal);
   const mb = await loadMediabunny();
   const input = new mb.Input({ source: new mb.BlobSource(source), formats: mb.ALL_FORMATS });
   try {
-    const host = await browserHost(mb, input, source, codecs, audio);
+    const host = await browserHost(mb, input, source, codecs, audio, storage);
     const recipe = { codecs, quality, maxLongEdge, maxFps, audio, targetBytes: maxSizeMB > 0 ? Math.floor(maxSizeMB * MB) : null };
     const { result, settings, kept, missedTarget } = await planVideo(host, recipe, { signal, onProgress });
     const { width, height, durationMs } = host.source;
@@ -113,16 +132,16 @@ export async function compressVideo(source, options = {}) {
 
 /**
  * The `VideoHost` for one source: what it is (size, frame rate, length,
- * sound), and an `encode` that runs one Mediabunny conversion to MP4 at the
- * planner's settings.
+ * sound), an `encode` that runs one Mediabunny conversion to MP4 at the
+ * planner's settings, and a `discard` that deletes an encode the planner
+ * won't use.
  */
-async function browserHost(mb, input, source, preferred, withAudio) {
+async function browserHost(mb, input, source, preferred, withAudio, storage) {
   const video = await input.getPrimaryVideoTrack();
   if (!video) throw new TypeError('compressVideo: the file has no video track');
   const sound = withAudio ? await input.getPrimaryAudioTrack() : null;
-  const format = new mb.Mp4OutputFormat({ fastStart: 'in-memory' });
   // A track MP4 holds is copied as is, so the plan budgets its own bitrate.
-  const copiesSound = !!sound && format.getSupportedAudioCodecs().includes(sound.codec);
+  const copiesSound = !!sound && new mb.Mp4OutputFormat().getSupportedAudioCodecs().includes(sound.codec);
   const { averagePacketRate: fps } = await video.computePacketStats(STATS_PACKETS);
   const facts = {
     width: video.displayWidth,
@@ -135,6 +154,10 @@ async function browserHost(mb, input, source, preferred, withAudio) {
   };
   const codecs = (await canCompressVideo(null, { codecs: preferred })).codecs;
   if (!codecs.length) throw new Error('compressVideo: this browser has no encoder for the codecs asked for');
+  const folder = await outputFolder(storage, source.size);
+  const name = `${(source.name ?? 'video').replace(/\.[^.]+$/, '')}.mp4`;
+  /** How to delete each disk output this host made, by its File. */
+  const removers = new WeakMap();
 
   return {
     source: facts,
@@ -142,8 +165,8 @@ async function browserHost(mb, input, source, preferred, withAudio) {
     // Nothing smaller was possible: the source itself, as a File.
     keep: async () => (source instanceof File ? source : new File([source], 'video', { type: source.type })),
     async encode(settings, { signal, onProgress }) {
-      const target = new mb.BufferTarget();
-      const output = new mb.Output({ format, target });
+      const sink = await openSink(mb, folder);
+      const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: sink.fastStart }), target: sink.target });
       const conversion = await mb.Conversion.init({
         input,
         output,
@@ -162,24 +185,92 @@ async function browserHost(mb, input, source, preferred, withAudio) {
           : copiesSound ? {} : { quality: new mb.Quality({ bitrate: settings.audioBitrate }) },
         showWarnings: false,
       });
-      const lost = conversion.discardedTracks.find(({ track, reason }) => track.type === 'video' && reason !== 'discarded_by_user');
-      if (!conversion.isValid || lost) {
-        throw new Error(`compressVideo: this browser can't convert this video (${lost?.reason ?? 'no output tracks'})`);
-      }
-      conversion.onProgress = (fraction) => onProgress?.(fraction);
       const cancel = () => conversion.cancel();
       signal?.addEventListener('abort', cancel, { once: true });
       try {
+        const lost = conversion.discardedTracks.find(({ track, reason }) => track.type === 'video' && reason !== 'discarded_by_user');
+        if (!conversion.isValid || lost) {
+          throw new Error(`compressVideo: this browser can't convert this video (${lost?.reason ?? 'no output tracks'})`);
+        }
+        conversion.onProgress = (fraction) => onProgress?.(fraction);
         await conversion.execute();
       } catch (error) {
+        // A failed or cancelled encode leaves nothing behind on disk. The
+        // file can only be deleted once the output lets go of it: `cancel()`
+        // returns the cancel already under way, or starts one.
+        if (output.state !== 'finalized') await output.cancel().catch(() => {});
+        await sink.remove();
         throwIfAborted(signal);
         throw error;
       } finally {
         signal?.removeEventListener('abort', cancel);
       }
-      const name = `${(source.name ?? 'video').replace(/\.[^.]+$/, '')}.mp4`;
-      const file = new File([target.buffer], name, { type: 'video/mp4' });
+      const file = await sink.file(name);
+      removers.set(file, sink.remove);
       return { result: file, bytes: file.size };
     },
+    discard: (file) => removers.get(file)?.(),
+  };
+}
+
+/**
+ * The OPFS folder this job writes to, or null to write to memory. `'auto'`
+ * goes to disk only for a source over `DISK_THRESHOLD` and where the browser
+ * can write OPFS files from here (Chrome 86+, Firefox 111+, Safari 26+);
+ * `'disk'` insists, and rejects where it can't.
+ */
+let diskFolder; // The promise of `openDiskFolder()`, shared by every job on the page.
+async function outputFolder(storage, sourceSize) {
+  if (storage === 'memory' || (storage !== 'disk' && !(sourceSize > DISK_THRESHOLD))) return null;
+  const folder = await (diskFolder ??= openDiskFolder());
+  if (!folder && storage === 'disk') {
+    throw new Error("compressVideo: storage 'disk' needs the origin private file system, which this browser can't write to here");
+  }
+  return folder;
+}
+
+/** This library's OPFS folder, or null where it can't be written: opened once a page. */
+async function openDiskFolder() {
+  try {
+    if (typeof FileSystemFileHandle !== 'function' || !('createWritable' in FileSystemFileHandle.prototype)) return null;
+    const root = await navigator.storage.getDirectory();
+    const folder = await root.getDirectoryHandle(DISK_FOLDER, { create: true });
+    // Outputs an earlier page made and never cleared: the app has long
+    // finished with them, and OPFS keeps files until they are deleted.
+    for await (const handle of folder.values()) {
+      const { lastModified } = await handle.getFile();
+      if (Date.now() - lastModified > DISK_LEFTOVER_AGE_MS) await folder.removeEntry(handle.name).catch(() => {});
+    }
+    return folder;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Where one encode writes: a Mediabunny target, the fast-start mode that
+ * suits it, the finished File, and how to delete it. In memory, the whole
+ * MP4 is built in RAM and its index written in front at the end. On disk,
+ * chunks stream to a new OPFS file and room for the index is reserved up
+ * front (Mediabunny's conversion estimates how much).
+ */
+async function openSink(mb, folder) {
+  if (!folder) {
+    const target = new mb.BufferTarget();
+    return {
+      target,
+      fastStart: 'in-memory',
+      file: async (name) => new File([target.buffer], name, { type: MP4 }),
+      remove: async () => {},
+    };
+  }
+  const entry = `${crypto.randomUUID()}.mp4`;
+  const handle = await folder.getFileHandle(entry, { create: true });
+  return {
+    target: new mb.StreamTarget(await handle.createWritable(), { chunked: true }),
+    fastStart: 'reserve',
+    // The File reads from disk; wrapping it only renames it, without copying.
+    file: async (name) => new File([await handle.getFile()], name, { type: MP4 }),
+    remove: () => folder.removeEntry(entry).catch(() => {}),
   };
 }

@@ -208,7 +208,7 @@
     {
       "name": "video entry, its own code (import { compressVideo } from 'compresso.js/video'; it loads the plan entry and the app's mediabunny)",
       "path": "dist/compresso.video.mjs",
-      "limit": "2 KB",
+      "limit": "2.5 KB",
       "gzip": true
     }
   ]

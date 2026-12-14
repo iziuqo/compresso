@@ -54,6 +54,16 @@ export interface CompressVideoOptions {
   audio?: boolean;
   /** Codecs to write, best first; the first this browser encodes wins. Default: ['h264'] */
   codecs?: readonly BrowserVideoCodec[];
+  /**
+   * Where the output MP4 is built. `'memory'` is fastest. `'disk'` streams it
+   * to the origin private file system (OPFS), so a big clip's output never
+   * sits in RAM; `result.file` then reads from disk, and is deleted a day
+   * later on a later page load. `'auto'` uses disk for a source over 128 MB
+   * where the browser can write OPFS files (Chrome 86+, Firefox 111+,
+   * Safari 26+), memory otherwise. `'disk'` rejects where OPFS can't be written.
+   * Default: 'auto'
+   */
+  storage?: 'auto' | 'memory' | 'disk';
   /** Cancels the job; it then rejects with an `AbortError`. */
   signal?: AbortSignal;
   /** Progress, 0–1, across both passes when a second runs; it ends at 1. */

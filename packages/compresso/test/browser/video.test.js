@@ -3,8 +3,9 @@
  * at a high bitrate, with an Opus sound track), compressed under a size
  * target, then read back to prove it is a real, smaller MP4 of the same
  * length. Engines without WebCodecs (or without an H.264 encoder) check that
- * `canCompressVideo` says why instead. The planner's own rules are tested in
- * Node by test/video.test.js.
+ * `canCompressVideo` says why instead. `storage: 'disk'` runs the same job
+ * with the output streamed to OPFS, where the engine can write it. The
+ * planner's own rules are tested in Node by test/video.test.js.
  */
 import { describe, expect, it } from 'vitest';
 import { ALL_FORMATS, AudioBufferSource, BlobSource, BufferTarget, CanvasSource, Input, Mp4OutputFormat, Output, Quality } from 'mediabunny';
@@ -13,6 +14,17 @@ import { canCompressVideo, compressVideo } from '../../src/compress-video.js';
 const MB = 1024 * 1024;
 const support = await canCompressVideo();
 const canRun = support.supported && support.codecs.includes('h264');
+/** Whether this page can write OPFS files, which `storage: 'disk'` needs. */
+const canWriteDisk = typeof FileSystemFileHandle === 'function' && 'createWritable' in FileSystemFileHandle.prototype;
+
+/** The names of the files in compresso.js's OPFS folder (none when it doesn't exist yet). */
+async function diskOutputs() {
+  const root = await navigator.storage.getDirectory();
+  const folder = await root.getDirectoryHandle('compresso.js-video', { create: true });
+  const names = [];
+  for await (const name of folder.keys()) names.push(name);
+  return names;
+}
 
 /**
  * A `seconds`-long clip at `width` × `height`, 30 fps, at 12 Mbps: a moving
@@ -130,5 +142,37 @@ describe.runIf(canRun)('compressVideo', () => {
     const controller = new AbortController();
     const job = compressVideo(clip, { maxSizeMB: 0.5, signal: controller.signal, onProgress: () => controller.abort() });
     await expect(job).rejects.toMatchObject({ name: 'AbortError' });
+  }, 120_000);
+});
+
+describe.runIf(canRun && canWriteDisk)("compressVideo with storage: 'disk'", () => {
+  it('streams the output to OPFS and gives a real MP4 that reads from there', async () => {
+    const clip = await makeClip({ seconds: 2 });
+    const before = await diskOutputs();
+    const result = await compressVideo(clip, { maxSizeMB: 0.5, storage: 'disk' });
+    expect(result).toMatchObject({ kept: false, missedTarget: false });
+    expect(result.size).toBeLessThanOrEqual(0.5 * MB);
+    const out = await probe(result.file);
+    expect(out).toMatchObject({ format: 'MP4', codec: 'avc', audio: 'opus' });
+    expect(out.seconds).toBeCloseTo(2, 0);
+    // Exactly one new file: the result. A discarded first pass is deleted.
+    const added = (await diskOutputs()).filter((name) => !before.includes(name));
+    expect(added).toHaveLength(1);
+  }, 120_000);
+
+  it('writes fast start: the index (moov) comes before the media (mdat)', async () => {
+    const result = await compressVideo(await makeClip({ seconds: 1, sound: false }), { maxSizeMB: 0.3, storage: 'disk' });
+    const head = new TextDecoder('latin1').decode(await result.file.slice(0, 64 * 1024).arrayBuffer());
+    expect(head.indexOf('moov')).toBeGreaterThan(0);
+    expect(head.indexOf('moov')).toBeLessThan(head.indexOf('mdat'));
+  }, 120_000);
+
+  it('leaves nothing on disk when cancelled', async () => {
+    const clip = await makeClip({ seconds: 2, sound: false });
+    const before = await diskOutputs();
+    const controller = new AbortController();
+    const job = compressVideo(clip, { maxSizeMB: 0.5, storage: 'disk', signal: controller.signal, onProgress: (p) => p > 0.1 && controller.abort() });
+    await expect(job).rejects.toMatchObject({ name: 'AbortError' });
+    await expect.poll(async () => (await diskOutputs()).filter((name) => !before.includes(name))).toEqual([]);
   }, 120_000);
 });

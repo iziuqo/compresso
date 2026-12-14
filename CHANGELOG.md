@@ -15,7 +15,10 @@ All notable changes to `compresso.js` are documented here. The format is based o
   with which codecs, or why not. It reads MP4, MOV, WebM, MKV and more
   through Mediabunny, a new optional peer dependency (`npm i mediabunny`)
   loaded on the first call. Sound MP4 holds is copied as is and budgeted at
-  its own bitrate. The entry is 1.8 KB of its own code.
+  its own bitrate. Big clips stream their output to the origin private file
+  system (OPFS) instead of memory (`storage: 'auto' | 'memory' | 'disk'`;
+  `'auto'` picks disk over 128 MB), still with fast start. The entry is
+  2.3 KB of its own code.
 - **`VideoSource.audioBitrate` in `compresso.js/plan`.** A host that copies
   the sound track as is (browsers without an AAC encoder do) now tells the
   video planner its bitrate, and `fitVideo` sets exactly that aside for sound

@@ -346,7 +346,12 @@ to prefer a smaller codec where the browser encodes it. Sound is copied as is wh
 (AAC, Opus, MP3), since Chromium and Firefox have no AAC encoder, and the plan budgets for its
 bitrate; `audio: false` drops it. As with photos, the result is never bigger than the source, and
 `missedTarget` says when `maxSizeMB` was out of reach. `canCompressVideo()` never rejects: without
-WebCodecs, an encoder or Mediabunny, it says why in `reason`. The entry is under 2 KB of its own.
+WebCodecs, an encoder or Mediabunny, it says why in `reason`. The entry is under 2.5 KB of its own.
+
+Big clips are fine: the source is read a slice at a time, never loaded whole, and for a source
+over 128 MB the output streams to the origin private file system (OPFS) instead of memory, still
+with its index first so players can start before the end arrives. `storage: 'memory'` or
+`storage: 'disk'` picks one yourself; a disk result reads from disk and is cleared a day later.
 
 ## FAQ
 
