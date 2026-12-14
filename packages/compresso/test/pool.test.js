@@ -22,7 +22,7 @@ const { CompressoError } = await import('../src/errors.js');
 /** What normalizeOptions() fills in (options.js); `toEqual` skips the unset maxWidth/maxHeight. */
 const DEFAULT_OPTIONS = { quality: 0.8, format: 'auto', maxSizeMB: Infinity, maxInputPixels: 100_000_000, backgroundColor: '#ffffff' };
 
-/** A dependency-injected stand-in for the real `Worker`, per §7.2. */
+/** A dependency-injected stand-in for the real `Worker`, so the pool's logic runs in plain Node. */
 class MockWorker {
   constructor(url, options) {
     this.url = url;

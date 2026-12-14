@@ -4,6 +4,18 @@
 
 Compresso runs entirely in the browser. It does not make network requests, does not transmit data, and does not store anything outside the page. Images are processed locally using the Canvas API and never leave the user's device.
 
+## Supported versions
+
+Security fixes go to the newest release on each npm dist-tag. Older versions get no fixes:
+upgrade within the same major version, which never breaks your code.
+
+| Version | npm tag | Security fixes |
+|---|---|---|
+| 1.1.0 betas (`1.1.0-beta.2`) | `next` | Yes, until 1.1.0 ships |
+| 1.0.x (`1.0.3`) | `latest` | Yes |
+| 1.0.0-rc.1 | — | No, use 1.0.3 |
+| 0.x | — | No, use 1.0.3 |
+
 ## Architecture properties that matter for security
 
 - **No custom image-parsing code for JPEG/PNG/WebP/AVIF.** Every decode for these formats goes through the browser's own native `Image`/`createImageBitmap`/`OffscreenCanvas` pipeline — the same, already-hardened decoder that renders every `<img>` tag on the web. Compresso carries no decoder-specific vulnerability surface of its own for these formats. HEIC/HEIF is the one exception: it's decoded via the optional, lazily-loaded `heic-to` package (compiled `libheif`), the only place compresso runs custom native-format decode code, and only when a HEIC file is actually encountered.
@@ -13,17 +25,21 @@ Compresso runs entirely in the browser. It does not make network requests, does 
 
 ## Reporting a Vulnerability
 
-If you discover a security vulnerability, please report it privately via email:
+Please report it privately, by email, not in a public issue or pull request:
 
 **iz.iuqo@gmail.com**
 
-Please include:
-- Description of the vulnerability
-- Steps to reproduce
-- Potential impact
-- Suggested fix (if any)
+Include:
+- the compresso.js version, browser and OS
+- what goes wrong, and a file or steps that reproduce it
+- the impact you expect (for example, a tab that hangs or runs out of memory)
+- a suggested fix, if you have one
 
-We will respond within 48 hours and work to issue a fix promptly.
+What happens next:
+1. We reply within 48 hours to confirm we have it.
+2. We confirm or rule out the issue and agree a disclosure date with you, at most 90 days out.
+3. The fix ships as a new release on each supported line above, with a GitHub
+   security advisory that credits you, unless you'd rather not be named.
 
 ## Scope
 

@@ -1,6 +1,6 @@
 /**
  * One test per confirmed finding, written as the behaviour the fix must
- * deliver (see the quality plan's pull request rows). While a finding still
+ * deliver, until the pull request that fixes it lands. While a finding still
  * reproduces, its case is listed in test/support/known-failures.js and must
  * fail the known way; the fixing pull request deletes the entry.
  */

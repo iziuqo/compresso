@@ -1,7 +1,7 @@
 /**
  * The one list of known failures: which test cases still expose a confirmed
- * finding, in which environments, and how the failure shows. Finding IDs are
- * the assessment's (see the quality plan's appendix). Environments are the
+ * finding, in which environments, and how the failure shows. Finding IDs
+ * (COR-03 and the like) are those of the library's quality review. Environments are the
  * browser engines (`chromium`, `firefox`, `webkit`) and `node` for unit tests;
  * test/bundlers runs as `chromium`, and test/lab as each engine it opens, or
  * as `ios-<major>` in iPhone Safari on a simulator.

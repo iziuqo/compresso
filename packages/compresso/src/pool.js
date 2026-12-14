@@ -149,8 +149,8 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
     if (msg.type === 'ready') return void (slot.ready = true);
     // Guards against a late message from a just-cancelled or just-timed-out
     // job being misattributed to whatever new job this worker slot picks up
-    // next. Load-bearing, not incidental — preserved exactly from the
-    // reference implementation (see the plan's §3.1/§4.6).
+    // next. Load-bearing, not incidental: without it, a cancelled job's
+    // late result would settle the next job with the wrong image.
     if (!slot?.task || slot.task.id !== msg.id) return;
 
     // The worker can't read this HEIC natively: decode it here, with the

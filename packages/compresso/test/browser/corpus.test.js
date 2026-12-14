@@ -5,7 +5,8 @@ import { expectHonestResult } from './support/honest.js';
 
 /**
  * `_assets/` (the monorepo's personal-photo test corpus) is gitignored and
- * local-only — see LIB_V1_WORKERS_CONTEXT.md §1.5 and the plan's §7.2/§8.
+ * local-only: personal photos can't be published, so CI runs the committed
+ * fixtures and this file adds coverage on a machine that has the corpus.
  * `import.meta.glob` degrades to an empty match set when nothing matches,
  * rather than a build error, which is exactly the "skip cleanly if absent"
  * behavior this needs — a static `?url` import of a path that might not exist
@@ -62,7 +63,7 @@ describe.skipIf(Object.keys(heicFiles).length === 0)('corpus — real HEIC photo
 
 describe.skipIf(Object.keys(exifFixture).length === 0)('corpus — EXIF orientation (_assets/jpg/exif-orient-6.jpg, local-only)', () => {
   it('applies the stored rotation and decodes upright', async () => {
-    // Documented in PWA_PLAN.md §14: stored 1280x768, Orientation 6 — the
+    // The fixture is stored 1280x768 with EXIF Orientation 6 — the
     // decoded, displayed result must come out portrait (768x1280), not the
     // stored landscape dimensions. A sideways photo is the correctness
     // landmine this fixture exists to catch.
