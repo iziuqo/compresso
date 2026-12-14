@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Compress, resize, and convert images in the browser.</strong><br />
-  About 5 KB gzipped, with no runtime dependencies in its core: HEIC input through an optional decoder, parallel Web Worker batching, and never-bigger output when it picks the format. No server needed.
+  Under 7 KB gzipped, with no runtime dependencies in its core: HEIC input through an optional decoder, parallel Web Worker batching, and never-bigger output when it picks the format. No server needed.
 </p>
 
 <!-- Badges come from the `badges` branch, refreshed daily by .github/workflows/badges.yml (its header says why). -->
@@ -54,7 +54,7 @@
 
 ## Why Compresso
 
-- **Small: about 5 KB gzipped, with no runtime dependencies in the core.** The core is the browser's own Canvas API, with no WASM and no bundled codecs. That's about the size of compressorjs, and three to four times smaller than browser-image-compression and pica ([see comparison](#comparison)).
+- **Small: under 7 KB gzipped, with no runtime dependencies in the core.** The core is the browser's own Canvas API, with no WASM and no bundled codecs. That's a little more than compressorjs, and two and a half to three times smaller than browser-image-compression and pica ([see comparison](#comparison)).
 - **iPhone HEIC/HEIF input.** Safari 17+ and iOS 17+ decode HEIC themselves. Other browsers use the optional [`heic-to`](https://www.npmjs.com/package/heic-to) decoder, which npm installs beside compresso.js and your bundler loads only the first time a HEIC file appears. It weighs about 0.8 MB gzipped and is LGPL-3.0; see [HEIC/HEIF input](#heicheif-input), including how to leave it out.
 - **Never bigger, when Compresso picks the format.** With the default `format: 'auto'`, or a format the source is already in, a lossy result is never larger than the source: if no encode beats it, the source itself comes back, and the result says so (`kept: true`). An explicit conversion is honoured even when the file grows, and a negative `savings` shows it. PNG output is lossless and exempt. [How it works, and its limits](#never-bigger-and-its-limits).
 - **Real parallel batch compression, off the main thread.** `compresso.js/pool` runs a resilient Web Worker pool — crash and timeout recovery included — for compressing many files at once without blocking the UI. Falls back to the exact same API on the main thread where Workers aren't available, so you never branch on environment yourself ([see Batch & Workers](#batch--parallel-compression)).
@@ -114,7 +114,7 @@ How Compresso compares to the popular browser-side image libraries, checked on 2
 
 | | **compresso.js** | compressorjs | browser-image-compression | pica |
 |---|:---:|:---:|:---:|:---:|
-| Bundle, min+gzip <sup>1</sup> | **5.2 KB** | 5.2 KB | 20.8 KB | 16.3 KB |
+| Bundle, min+gzip <sup>1</sup> | **6.7 KB** | 5.2 KB | 20.8 KB | 16.3 KB |
 | Runtime dependencies <sup>2</sup> | **0** in the core; `heic-to` optional, for HEIC | 2 | 1 | 2 |
 | HEIC / HEIF input | **✅** (natively in Safari, `heic-to` elsewhere) | ❌ | ❌ | ❌ |
 | Picks the best format the browser encodes | **✅** | ❌ | ❌ | ❌ |
@@ -127,7 +127,7 @@ How Compresso compares to the popular browser-side image libraries, checked on 2
 | Latest release <sup>3</sup> | 1.0.3, 2026-11-08 | 1.4.0, 2026-10-01 | 2.0.2, 2023-03-06 | 10.0.3, 2026-08-15 |
 | License | MIT | MIT | MIT | MIT |
 
-<sup>1</sup> Each package's default export bundled with esbuild (`--bundle --minify --format=esm`, dependencies included) and gzipped at level 9. compresso.js is this repository's main entry as it heads for 1.1, every export included; `compress()` alone is 4.8 KB. <sup>2</sup> The `dependencies` of each package's latest version on npm. <sup>3</sup> The publish date of each package's `latest` on npm. Features are from each package's own documentation and source at those versions.
+<sup>1</sup> Each package's default export bundled with esbuild (`--bundle --minify --format=esm`, dependencies included) and gzipped at level 9. compresso.js is this repository's main entry as it heads for 1.1, every export included; `compress()` alone is 6.0 KB. <sup>2</sup> The `dependencies` of each package's latest version on npm. <sup>3</sup> The publish date of each package's `latest` on npm. Features are from each package's own documentation and source at those versions.
 
 **When *not* to use Compresso:** for server-side/batch processing use [sharp](https://github.com/lovell/sharp); for pixel-level image editing use [Jimp](https://github.com/jimp-dev/jimp); if you only need the highest-quality downscale, [pica](https://github.com/nodeca/pica) specializes in that. Compresso is for *optimizing user-selected images in the browser before upload.*
 
@@ -624,7 +624,7 @@ It's almost always a missing `'unsafe-eval'` in `script-src` or `blob:` in `work
 
 ## How It Works
 
-Compresso's 5 KB core uses the browser's native Canvas API — no WASM, no heavy codecs, no server round-trips. (The one exception: HEIC/HEIF input on non-Safari browsers loads the optional `heic-to` decoder on demand.)
+Compresso's 7 KB core uses the browser's native Canvas API — no WASM, no heavy codecs, no server round-trips. (The one exception: HEIC/HEIF input on non-Safari browsers loads the optional `heic-to` decoder on demand.)
 
 1. **Load** — decode the image to an `ImageBitmap`, upright from its EXIF orientation, the same way on the page and in a worker (an `<img>` only for SVG, and in browsers too old to orient a bitmap); a truncated file is refused
 2. **Resize** — compute target dimensions (preserving aspect ratio), with step-down resizing for quality

@@ -1,7 +1,7 @@
 {
   "name": "compresso.js",
   "version": "1.1.0-beta.2",
-  "description": "Small image optimizer that runs entirely in the browser: compress, resize and convert images before upload, with no server. About 5 KB gzipped with no runtime dependencies in its core, HEIC/HEIF input through an optional decoder, never-bigger output when it picks the format, and parallel Web Worker batching.",
+  "description": "Small image optimizer that runs entirely in the browser: compress, resize and convert images before upload, with no server. Under 7 KB gzipped with no runtime dependencies in its core, HEIC/HEIF input through an optional decoder, never-bigger output when it picks the format, and parallel Web Worker batching.",
   "type": "module",
   "main": "dist/compresso.cjs",
   "module": "dist/compresso.mjs",
@@ -161,7 +161,7 @@
       "ignore": [
         "heic-to"
       ],
-      "limit": "5.25 KB",
+      "limit": "6.2 KB",
       "gzip": true
     },
     {
@@ -170,7 +170,7 @@
       "disablePlugins": [
         "@size-limit/esbuild"
       ],
-      "limit": "5.25 KB",
+      "limit": "6.6 KB",
       "gzip": true
     },
     {
@@ -180,7 +180,7 @@
       "ignore": [
         "heic-to"
       ],
-      "limit": "7 KB",
+      "limit": "8.1 KB",
       "gzip": true
     },
     {
@@ -189,7 +189,7 @@
       "disablePlugins": [
         "@size-limit/esbuild"
       ],
-      "limit": "6.5 KB",
+      "limit": "7.75 KB",
       "gzip": true
     },
     {
@@ -198,7 +198,7 @@
       "disablePlugins": [
         "@size-limit/esbuild"
       ],
-      "limit": "5.25 KB",
+      "limit": "6.1 KB",
       "gzip": true
     },
     {

@@ -24,6 +24,13 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ### Changed
 
+- **Size budget: under 7 KB gzipped.** Error codes, one options reader, device
+  limits, truncation checks, clear pool states and freeing memory after each job
+  take the main entry from 5.2 KB to 6.7 KB (`compress()` alone: 6.0 KB), the
+  pool entry to 8.05 KB and the worker to 6.1 KB. A lean pass over the combined
+  code found no safe cut, so each `size-limit` entry now sits just above its
+  measured size. The READMEs and the package description say so.
+
 - **Size budgets measure what an app really imports.** Each `size-limit`
   entry now says what it measures: `import { compress }`, `import { createPool }`,
   `import { planPhoto }` and `import { planVideo }` are bundled the way an app

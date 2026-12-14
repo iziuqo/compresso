@@ -8,7 +8,7 @@ Small image optimizer that runs entirely in the browser, with no runtime depende
 [![TypeScript types](https://raw.githubusercontent.com/iziuqo/compresso/badges/types.svg)](https://www.npmjs.com/package/compresso.js)
 [![MIT license](https://raw.githubusercontent.com/iziuqo/compresso/badges/license.svg)](https://github.com/iziuqo/compresso/blob/main/LICENSE)
 
-**About 5 KB gzipped** · **No runtime dependencies in the core** · **HEIC/HEIF input (optional decoder)** · **Parallel Web Worker batching** · **Never bigger when it picks the format**
+**Under 7 KB gzipped** · **No runtime dependencies in the core** · **HEIC/HEIF input (optional decoder)** · **Parallel Web Worker batching** · **Never bigger when it picks the format**
 
 [Website](https://compresso.izaias.xyz) · [Live demo](https://compresso.izaias.xyz/compresso) · [Documentation](https://compresso.izaias.xyz/docs) · [FAQ](https://compresso.izaias.xyz/en/faq/) · [Compare](https://compresso.izaias.xyz/en/compare/) · [GitHub](https://github.com/iziuqo/compresso)
 
@@ -20,7 +20,7 @@ Small image optimizer that runs entirely in the browser, with no runtime depende
 
 ## Why Compresso
 
-- **Small** — about 5 KB gzipped, with no runtime dependencies in the core: about the size of [compressorjs](https://www.npmjs.com/package/compressorjs), and three to four times smaller than [browser-image-compression](https://www.npmjs.com/package/browser-image-compression) and [pica](https://www.npmjs.com/package/pica) ([full comparison](https://github.com/iziuqo/compresso#comparison)). Pure Canvas API — no WASM, no codecs bundled into the core.
+- **Small** — under 7 KB gzipped, with no runtime dependencies in the core: a little more than [compressorjs](https://www.npmjs.com/package/compressorjs), and two and a half to three times smaller than [browser-image-compression](https://www.npmjs.com/package/browser-image-compression) and [pica](https://www.npmjs.com/package/pica) ([full comparison](https://github.com/iziuqo/compresso#comparison)). Pure Canvas API — no WASM, no codecs bundled into the core.
 - **iPhone HEIC/HEIF input** — Safari 17+ and iOS 17+ decode it themselves; other browsers use the optional `heic-to` decoder (LGPL-3.0, about 0.8 MB gzipped), loaded only the first time a HEIC file appears. See [HEIC/HEIF input](#heicheif-input), including how to leave it out.
 - **Never bigger when it picks the format** — with the default `format: 'auto'`, a lossy result is never larger than the source. If no encode can beat an already-efficient source, the source itself comes back with `kept: true`. An explicit `format` is always honoured, and the result shows when it grew. See the [limits](https://github.com/iziuqo/compresso#never-bigger-and-its-limits).
 - **Real parallel batch compression** — `compresso.js/pool` runs a Web Worker pool with crash/timeout recovery, falling back to the identical API on the main thread where Workers aren't available. See [Batch & Workers](#batch--workers).
@@ -30,7 +30,7 @@ Small image optimizer that runs entirely in the browser, with no runtime depende
 
 | | **compresso.js** | compressorjs | browser-image-compression | pica |
 |---|:---:|:---:|:---:|:---:|
-| Bundle, min+gzip | **5.2 KB** | 5.2 KB | 20.8 KB | 16.3 KB |
+| Bundle, min+gzip | **6.7 KB** | 5.2 KB | 20.8 KB | 16.3 KB |
 | Runtime dependencies | **0** in the core; `heic-to` optional | 2 | 1 | 2 |
 | HEIC / HEIF input | **✅** | ❌ | ❌ | ❌ |
 | Picks the best format the browser encodes | **✅** | ❌ | ❌ | ❌ |
