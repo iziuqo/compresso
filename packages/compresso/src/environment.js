@@ -16,7 +16,12 @@ let canDraw = false;
  */
 export function assertBrowserEnvironment() {
   try {
-    canDraw = canDraw || !!(typeof document === 'undefined' ? new OffscreenCanvas(1, 1) : document.createElement('canvas')).getContext('2d');
+    if (!canDraw) {
+      const canvas = typeof document === 'undefined' ? new OffscreenCanvas(1, 1) : document.createElement('canvas');
+      canDraw = !!canvas.getContext('2d');
+      // Zero-sized, so the check leaves no canvas holding pixels (D7).
+      canvas.width = 0;
+    }
   } catch {
     // Node.js: no `OffscreenCanvas` at all.
   }

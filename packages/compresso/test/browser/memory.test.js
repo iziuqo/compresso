@@ -9,7 +9,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cdp, server } from 'vitest/browser';
 import { compress } from '../../src/compress.js';
-import { __resetCapabilities } from '../../src/index.js';
+import { __resetCapabilities } from '../../src/platform.js';
 import { createPool } from '../../src/pool.js';
 import { fixture, generatedImage } from './support/fixtures.js';
 
