@@ -6,6 +6,20 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ## [Unreleased]
 
+### Fixed
+- **The package resolves, with its types, everywhere.** The exports map lists
+  `types` first in every condition and ends each with `default`, so
+  TypeScript reads the declarations instead of falling back to the built
+  JavaScript, and esbuild no longer warns about the order. `require()`
+  gets its own CommonJS declarations (`index.d.cts`, `plan.d.cts`, copied
+  from the `.d.ts` files at build time), `typesVersions` serves the
+  subpaths' types under the old `node10` resolution, and `pool.d.ts`
+  imports `./index.js` with its extension. publint and attw now pass under
+  `node10`, `node16` and `bundler`. The one exception is by design:
+  `compresso.js/pool` is ESM-only, and the README now says so.
+- **`require('compresso.js/package.json')` works.** The manifest is exported.
+  The package also states `engines` and `funding`.
+
 ## [1.1.0-beta.2] — 2026-11-15
 
 Beta on the `next` tag (`npm i compresso.js@next`); `latest` stays 1.0.3.

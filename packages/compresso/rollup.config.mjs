@@ -1,4 +1,17 @@
+import { copyFile } from 'node:fs/promises';
 import terser from '@rollup/plugin-terser';
+
+/**
+ * Writes `types/<name>.d.cts` beside `types/<name>.d.ts` for an entry that
+ * also ships as CommonJS (PKG-10). In a `"type": "module"` package a `.d.ts`
+ * describes ESM, so TypeScript needs a `.d.cts` for `require()`. The `.d.ts`
+ * stays the one source: it imports nothing, so the copy is exact. The copies
+ * are gitignored and land in the tarball through `files`.
+ */
+const cjsDeclarations = (name) => ({
+  name: 'compresso:cjs-declarations',
+  writeBundle: () => copyFile(`types/${name}.d.ts`, `types/${name}.d.cts`),
+});
 
 // Source maps point at src/, which ships once beside dist/, instead of
 // embedding the same sources in all seven maps: that keeps the package
@@ -31,7 +44,7 @@ export default [
         exports: 'named',
       },
     ],
-    plugins: [terser()],
+    plugins: [terser(), cjsDeclarations('index')],
   },
   // The planner is pure logic with no DOM or worker URL, so unlike the pool it
   // also ships as CommonJS, for React Native's Metro and Node.
@@ -41,7 +54,7 @@ export default [
       { file: 'dist/compresso.plan.mjs', format: 'es', ...sourcemap },
       { file: 'dist/compresso.plan.cjs', format: 'cjs', ...sourcemap, exports: 'named' },
     ],
-    plugins: [terser()],
+    plugins: [terser(), cjsDeclarations('plan')],
   },
   // `pool.js`/`worker.js` are ESM-only: real module workers and
   // `import.meta.url`-relative worker discovery are fundamentally ESM

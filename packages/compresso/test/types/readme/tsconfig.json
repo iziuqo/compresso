@@ -5,9 +5,8 @@
   // parameters and its unchecked DOM lookups. So it catches wrong options,
   // fields, formats and argument types, but not a null passed or dereferenced,
   // in the .ts snippets too, and globals.d.ts lets any EventTarget have `files`.
-  // `paths` points each entry at its
-  // declarations: the exports map lists `types` last, so TypeScript would read
-  // the built JavaScript instead (PKG-07, which D1 fixes).
+  // `compresso.js` resolves through its own exports map, as in a user's
+  // project; `paths` maps only the jsDelivr URL to its declarations.
   "compilerOptions": {
     "strict": true,
     "noImplicitAny": false,
@@ -21,9 +20,6 @@
     "lib": ["es2022", "dom", "dom.iterable"],
     "noEmit": true,
     "paths": {
-      "compresso.js": ["../../../types/index.d.ts"],
-      "compresso.js/pool": ["../../../types/pool.d.ts"],
-      "compresso.js/plan": ["../../../types/plan.d.ts"],
       "https://cdn.jsdelivr.net/npm/compresso.js@1/+esm": ["../../../types/index.d.ts"]
     }
   },

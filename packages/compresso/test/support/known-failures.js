@@ -41,9 +41,6 @@ export const matrixRow = (row) => (error) => {
   return Boolean(error?.actual) && Object.keys({ ...row, ...error.actual }).every((key) => matches(row[key], error.actual[key]));
 };
 
-/** A `failsWith` for a list check: true when the failed assertion saw exactly `list`. */
-export const saw = (list) => (error) => JSON.stringify(error?.actual) === JSON.stringify(list);
-
 /** The bundler matrix's columns: the build, the page load, each check in test/bundlers/app.js, then the build's warnings. */
 export const MATRIX = ['build', 'load', 'mainJpeg', 'poolJpeg', 'poolHeic', 'mainHeic', 'warnings'];
 
@@ -51,8 +48,6 @@ export const MATRIX = ['build', 'load', 'mainJpeg', 'poolJpeg', 'poolHeic', 'mai
 const row = (...cells) => Object.fromEntries(MATRIX.map((key, i) => [key, cells[i] ?? NOT_RUN]));
 const NO_WORKERS = /ran without real workers/;
 const POOL_ON_MAIN_THREAD = ['ok', 'ok', 'ok', NO_WORKERS, NO_WORKERS, 'ok'];
-/** esbuild's warning about the exports map listing `types` last (PKG-07). */
-const TYPES_LAST = /The condition "types" here will never be used/;
 
 /** Case key → the findings it exposes, where they reproduce, and (optionally) how. */
 export const KNOWN_FAILURES = {
@@ -76,28 +71,13 @@ export const KNOWN_FAILURES = {
   'CMP-17/decoded-smaller': { findings: ['CMP-17'], where: BROWSERS },
 
   // test/bundlers: the packed tarball and the seven bundler apps, in Chromium.
-  'package/publint': {
-    findings: ['PKG-07'], where: ['chromium'],
-    failsWith: saw(['.', './plan', './pool'].map((entry) => `EXPORTS_TYPES_SHOULD_BE_FIRST exports ${entry} types`)),
-  },
-  'package/attw': {
-    findings: ['PKG-07'], where: ['chromium'],
-    failsWith: saw([
-      'CJSResolvesToESM ./pool node16-cjs',
-      'FallbackCondition . bundler', 'FallbackCondition . node16-cjs', 'FallbackCondition . node16-esm',
-      'FallbackCondition ./plan bundler', 'FallbackCondition ./plan node16-cjs', 'FallbackCondition ./plan node16-esm',
-      'FallbackCondition ./pool bundler', 'FallbackCondition ./pool node16-esm',
-      'FalseESM types/index.d.ts', 'FalseESM types/plan.d.ts',
-      'InternalResolutionError types/pool.d.ts',
-    ]),
-  },
   // The pool can't find its worker file, so it compresses on the main thread.
   'bundler/rollup': { findings: ['PKG-02'], where: ['chromium'], failsWith: matrixRow(row(...POOL_ON_MAIN_THREAD, 'ok')) },
-  'bundler/esbuild-esm': { findings: ['PKG-02', 'PKG-07'], where: ['chromium'], failsWith: matrixRow(row(...POOL_ON_MAIN_THREAD, TYPES_LAST)) },
+  'bundler/esbuild-esm': { findings: ['PKG-02'], where: ['chromium'], failsWith: matrixRow(row(...POOL_ON_MAIN_THREAD, 'ok')) },
   // Importing the pool resolves a URL against `import.meta.url`, which an IIFE lacks.
   'bundler/esbuild-iife': {
-    findings: ['PKG-03', 'PKG-07'], where: ['chromium'],
-    failsWith: matrixRow(row('ok', /Failed to construct 'URL'/, NOT_RUN, NOT_RUN, NOT_RUN, NOT_RUN, TYPES_LAST)),
+    findings: ['PKG-03'], where: ['chromium'],
+    failsWith: matrixRow(row('ok', /Failed to construct 'URL'/, NOT_RUN, NOT_RUN, NOT_RUN, NOT_RUN, 'ok')),
   },
 
   // test/lab: the device lab page's checks (lab/checks.mjs). iPhone Safari:
