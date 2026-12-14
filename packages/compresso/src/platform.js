@@ -1,6 +1,7 @@
 import { fail } from './errors.js';
-import { blobOf, isHeicSource, sniffHeicMagic } from './heic.js';
+import { isHeicSource, sniffHeicMagic } from './heic.js';
 import { readBytes } from './probe.js';
+import { blobOf, isWorker } from './source.js';
 
 /**
  * Platform seam — the ONLY module that touches host I/O. The pipeline
@@ -14,9 +15,6 @@ import { readBytes } from './probe.js';
  * The worker backend is what lets a host run many compressions in parallel, off
  * the main thread. Nothing else in the library knows which backend is active.
  */
-
-/** True inside a Web Worker (no DOM), false on the main thread. */
-const isWorker = typeof document === 'undefined';
 
 /* ------------------------------------------------------------------ decode */
 
@@ -46,18 +44,14 @@ async function loadBitmap(blob) {
 }
 
 /**
- * `isHeicSource()` is deliberately permissive for one case — a Blob with neither a
- * MIME type nor a filename — so a typeless iPhone file still falls back to HEIC
- * decoding correctly. That same permissiveness would otherwise route ANY untyped,
- * unnamed blob into the WASM HEIC decoder on native-decode failure, not just
- * actually-HEIC-shaped ones. This adds a cheap magic-byte confirmation for exactly
- * that ambiguous case; a source with a real type or name that already matched
- * `isHeicSource()`'s stricter checks is trusted as before.
+ * Whether a source native decoding failed on goes to the HEIC decoder: its
+ * type or name says HEIC, or it has no type and its bytes do (a `ftyp` box
+ * with a HEIC brand). Windows and Android often hand over HEIC with an empty
+ * type and no telling name; any other untyped bytes stay out of the WASM
+ * decoder.
  */
 async function shouldDecodeHeic(source) {
-  if (!isHeicSource(source)) return false;
-  const ambiguous = source instanceof Blob && !source.type && !source.name;
-  return ambiguous ? sniffHeicMagic(source) : true;
+  return isHeicSource(source) || (source instanceof Blob && !source.type && sniffHeicMagic(source));
 }
 
 /**
@@ -190,7 +184,11 @@ export async function ensureCapabilities() {
   });
 }
 
-/** Inject a known capability set (worker mode / tests) instead of probing. */
+/**
+ * Inject a known capability set instead of probing. Internal, never public
+ * API: the worker (worker.js) and the tests import these from this file; the
+ * package's entries don't export them.
+ */
 export function __setCapabilities(value) { caps = value; }
 /** Clear injected/memoized capabilities so the next call re-probes. */
 export function __resetCapabilities() { caps = undefined; }

@@ -57,7 +57,6 @@ export const KNOWN_FAILURES = {
   'COR-04/photo-gps.webp': { findings: ['COR-04'], where: BROWSERS },
   'COR-07/truncated-main-thread': { findings: ['COR-07'], where: BROWSERS },
   'COR-15/signal-type': { findings: ['COR-15'], where: BROWSERS },
-  'COR-15/formatBytes': { findings: ['COR-15'], where: ['node'] },
   'CMP-17/decoded-smaller': { findings: ['CMP-17'], where: BROWSERS },
 
   // test/bundlers: the packed tarball and the seven bundler apps, in Chromium.

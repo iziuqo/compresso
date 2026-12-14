@@ -1,4 +1,5 @@
 import { capabilities } from './platform.js';
+import { urlPath } from './source.js';
 
 /**
  * Canonical format name → its MIME type and the extension a file of it
@@ -40,9 +41,12 @@ export function mimeToExtension(mime) {
   return FORMATS[formatOfMime(mime) ?? 'jpeg'][1];
 }
 
-/** Source format from a URL string, a Blob's MIME type, or a File's name, in that order. */
+/**
+ * Source format from a URL string (its path: a query or hash isn't part of
+ * its name), a Blob's MIME type, or a File's name, in that order.
+ */
 export function detectFormat(file) {
-  if (typeof file === 'string') return formatFromName(file);
+  if (typeof file === 'string') return formatFromName(urlPath(file));
   if (file.type) return formatOfMime(file.type);
   return file.name ? formatFromName(file.name) : null;
 }

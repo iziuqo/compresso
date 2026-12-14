@@ -1,13 +1,13 @@
 /**
  * The error factory (errors.js), cancels (host.js's `abortError`) and URL
- * fetches (heic.js's `blobOf`), in plain Node: every failure has a stable
+ * fetches (source.js's `blobOf`), in plain Node: every failure has a stable
  * code, its 1.x kind, a docs link and its cause (C2, COR-08, COR-17, API-04).
  * test/browser/errors.test.js checks both paths agree in a real engine.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CompressoError, errorData, fail, fromData, typeError } from '../src/errors.js';
 import { abortError, throwIfAborted } from '../src/host.js';
-import { blobOf } from '../src/heic.js';
+import { blobOf } from '../src/source.js';
 import { normalizeOptions } from '../src/options.js';
 import { compress } from '../src/compress.js';
 
