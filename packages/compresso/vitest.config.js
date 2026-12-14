@@ -12,6 +12,8 @@ const browserSuite = (name, plugins = []) => ({
   test: {
     name,
     include: ['test/browser/**/*.test.js'],
+    // Speed budgets for the benchmark corpus: unset, `check` or `record` (test/browser/support/speed.js).
+    provide: { speedMode: process.env.COMPRESSO_SPEED || 'off' },
     // Fresh instance objects per project: Vitest names them in place.
     browser: { enabled: true, provider: playwright(), headless: true, instances: BROWSERS.map((browser) => ({ browser })) },
   },

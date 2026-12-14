@@ -40,6 +40,7 @@ npm run test:lib:lab      # The device lab page in Chromium, Firefox and WebKit;
 npm run test:lib:syntax   # Parse every built file as ES2020, the browser floor's syntax (run build:lib first)
 npm run test:types        # Type-check the declarations against documented usage and every README snippet
 npm run size:lib          # Check the built bundle against its size-limit budget
+npm run test:lib:speed    # The benchmark corpus against its speed baselines, as the nightly runs it (see test/browser/README.md)
 ```
 
 Run tests through these scripts: a bare `vitest run` runs every project, and `dist` and

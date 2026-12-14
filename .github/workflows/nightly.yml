@@ -1,0 +1,43 @@
+name: Nightly
+
+# Speed budgets: the benchmark corpus in Chromium, Firefox and WebKit, failing
+# when a case's median time is more than 25% over its committed baseline
+# (packages/compresso/test/browser/README.md, "Speed budgets"). Not part of
+# ci-ok, so a slow night never blocks a pull request. Run it by hand with
+# "record" ticked to measure new baselines on this runner; they come back as
+# the `speed-baselines` artifact, to commit in a pull request.
+on:
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+    inputs:
+      record:
+        description: Record new speed baselines instead of checking them
+        type: boolean
+        default: false
+
+# Read-only: baselines come back as an artifact, never as a commit.
+permissions:
+  contents: read
+
+jobs:
+  speed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: 'npm'
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium firefox webkit
+        working-directory: packages/compresso
+      - run: npm run test:lib:speed${{ inputs.record && ':record' || '' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.record
+        with:
+          name: speed-baselines
+          path: packages/compresso/test/browser/speed-baselines/*.json
+          if-no-files-found: error
+          retention-days: 30

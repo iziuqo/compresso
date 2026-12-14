@@ -26,6 +26,18 @@ All notable changes to `compresso.js` are documented here. The format is based o
   `Blob.arrayBuffer`, which Safari added only in 14: where it is missing, the
   bytes are read through `Response`. CI now parses every file in `dist/` as
   ES2020, so newer syntax fails the build instead of a page in an old browser.
+### Changed
+- **Size budgets measure what an app really imports.** Each `size-limit`
+  entry now says what it measures: `import { compress }`, `import { createPool }`,
+  `import { planPhoto }` and `import { planVideo }` are bundled the way an app
+  bundles them (with `@size-limit/esbuild`, a new dev dependency), and the
+  whole built files keep their own entries and budgets.
+- **A nightly job holds the speed of the benchmark corpus.** Each case runs five
+  times in Chromium, Firefox and WebKit, and the night fails when its median is
+  more than 25% over the committed baseline for that browser. It never blocks a
+  pull request; how to record baselines is in `test/browser/README.md`.
+- **The READMEs send photos above a few megapixels to the pool**, with what a
+  48 MP WebP costs on the main thread and in the pool, measured in Chromium.
 
 ## [1.1.0-beta.2] — 2026-11-15
 
