@@ -18,6 +18,9 @@
     "module": "esnext",
     "moduleResolution": "bundler",
     "lib": ["es2022", "dom", "dom.iterable"],
+    // No ambient @types: mediabunny's dev install brings @types/dom-webcodecs,
+    // which clashes with TypeScript's own DOM lib, and nothing here needs one.
+    "types": [],
     "noEmit": true,
     "paths": {
       "https://cdn.jsdelivr.net/npm/compresso.js@1/+esm": ["../../../types/index.d.ts"]

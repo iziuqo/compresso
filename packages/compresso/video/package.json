@@ -1,0 +1,5 @@
+{
+  "main": "../dist/compresso.video.cjs",
+  "module": "../dist/compresso.video.mjs",
+  "types": "../types/video.d.cts"
+}

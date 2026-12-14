@@ -40,6 +40,20 @@
         "default": "./dist/compresso.plan.mjs"
       }
     },
+    "./video": {
+      "import": {
+        "types": "./types/video.d.ts",
+        "default": "./dist/compresso.video.mjs"
+      },
+      "require": {
+        "types": "./types/video.d.cts",
+        "default": "./dist/compresso.video.cjs"
+      },
+      "default": {
+        "types": "./types/video.d.ts",
+        "default": "./dist/compresso.video.mjs"
+      }
+    },
     "./package.json": "./package.json"
   },
   "typesVersions": {
@@ -49,6 +63,9 @@
       ],
       "plan": [
         "./types/plan.d.cts"
+      ],
+      "video": [
+        "./types/video.d.cts"
       ]
     }
   },
@@ -58,6 +75,7 @@
     "types",
     "pool",
     "plan",
+    "video",
     "README.md",
     "LICENSE",
     "THIRD-PARTY-NOTICES.md"
@@ -110,7 +128,11 @@
     "webworker",
     "offscreencanvas",
     "batch-processing",
-    "parallel"
+    "parallel",
+    "video",
+    "video-compression",
+    "webcodecs",
+    "mp4"
   ],
   "author": "Izaias Cavalcanti",
   "license": "MIT",
@@ -142,6 +164,7 @@
     "@vitest/browser": "^5.1.0",
     "@vitest/browser-playwright": "^5.1.0",
     "@vitest/coverage-v8": "^5.1.0",
+    "mediabunny": "^1.66.5",
     "playwright": "^1.65.1",
     "rollup": "^4.68.3",
     "size-limit": "^14.3.0",
@@ -151,6 +174,14 @@
   },
   "optionalDependencies": {
     "heic-to": "^1.5.2"
+  },
+  "peerDependencies": {
+    "mediabunny": "^1.66.0"
+  },
+  "peerDependenciesMeta": {
+    "mediabunny": {
+      "optional": true
+    }
   },
   "sideEffects": false,
   "size-limit": [
@@ -222,6 +253,25 @@
         "@size-limit/esbuild"
       ],
       "limit": "2 KB",
+      "gzip": true
+    },
+    {
+      "name": "import { compressVideo } from 'compresso.js/video' (with the video planner it loads; the app's mediabunny not counted)",
+      "path": "dist/compresso.video.mjs",
+      "import": "{ compressVideo }",
+      "ignore": [
+        "mediabunny"
+      ],
+      "limit": "3.5 KB",
+      "gzip": true
+    },
+    {
+      "name": "dist/compresso.video.mjs, the whole file (its own code; it imports the plan entry and the app's mediabunny)",
+      "path": "dist/compresso.video.mjs",
+      "disablePlugins": [
+        "@size-limit/esbuild"
+      ],
+      "limit": "2.5 KB",
       "gzip": true
     }
   ]

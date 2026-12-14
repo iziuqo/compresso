@@ -126,6 +126,13 @@ export interface VideoSource {
   hasAudio: boolean;
   /** Size of the source in bytes, 0 when unknown (then only `targetBytes` caps the output). */
   originalSize: number;
+  /**
+   * Bitrate of the source's sound track, in bits per second, when the host
+   * copies it into the output as is instead of re-encoding it (browsers
+   * without an AAC encoder do). The plan then sets exactly this much aside
+   * for sound. Default: none (the plan re-encodes sound at 96 or 64 kbps)
+   */
+  audioBitrate?: number;
 }
 
 /** What to make of one video. */
@@ -156,7 +163,7 @@ export interface VideoSettings {
   fps: number;
   /** Video bitrate, in bits per second. */
   videoBitrate: number;
-  /** AAC audio bitrate, in bits per second; 0 for no sound track. */
+  /** Audio bitrate, in bits per second: the AAC rate to encode at, or the copied track's own rate when `VideoSource.audioBitrate` is set; 0 for no sound track. */
   audioBitrate: number;
   /** Expected output size in bytes. Above the target only when the target is out of reach. */
   bytes: number;

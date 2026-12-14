@@ -22,7 +22,12 @@ const browserSuite = (name, plugins = []) => ({
 /** The library's source folder, as Vite writes module ids. */
 const SRC = `${normalizePath(resolve(import.meta.dirname, 'src'))}/`;
 /** The built file that ships each source module the tests import. */
-const SHIPPED = { 'pool.js': 'dist/compresso.pool.mjs', 'plan.js': 'dist/compresso.plan.mjs', 'worker.js': 'dist/worker.js' };
+const SHIPPED = {
+  'pool.js': 'dist/compresso.pool.mjs',
+  'plan.js': 'dist/compresso.plan.mjs',
+  'worker.js': 'dist/worker.js',
+  'compress-video.js': 'dist/compresso.video.mjs',
+};
 
 /**
  * Points the tests' imports of `src/` at `dist/`, so the same suite runs
