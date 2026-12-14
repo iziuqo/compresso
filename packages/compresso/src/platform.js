@@ -1,6 +1,6 @@
 import { fail } from './errors.js';
 import { isHeicSource, sniffHeicMagic } from './heic.js';
-import { readBytes } from './probe.js';
+import { isTruncated, readBytes, sniffFormat } from './probe.js';
 import { blobOf, isWorker } from './source.js';
 
 /**
@@ -8,9 +8,11 @@ import { blobOf, isWorker } from './source.js';
  * (compress/resize/utils) depends on these primitives, never on `document`,
  * `Image`, or `canvas.toBlob` directly.
  *
- * Two backends, chosen by environment:
- *   • main thread — `new Image()` + `<canvas>` + `toBlob`
- *   • worker      — `createImageBitmap` + `OffscreenCanvas` + `convertToBlob`
+ * Both paths decode with `createImageBitmap`, so the same file gives the same
+ * pixels, and the same bytes, on the page and in a pool worker. They differ
+ * only in where they draw and encode:
+ *   • main thread — `<canvas>` + `toBlob`
+ *   • worker      — `OffscreenCanvas` + `convertToBlob`
  *
  * The worker backend is what lets a host run many compressions in parallel, off
  * the main thread. Nothing else in the library knows which backend is active.
@@ -18,6 +20,7 @@ import { blobOf, isWorker } from './source.js';
 
 /* ------------------------------------------------------------------ decode */
 
+/** `<img>` decode: SVG on the page, and the page's fallback where `createImageBitmap` can't orient. */
 function loadElement(blob) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -29,17 +32,38 @@ function loadElement(blob) {
 }
 
 /**
- * Decode to an `ImageBitmap`. `imageOrientation: 'from-image'` is what keeps EXIF
- * rotation applied — `new Image()` does that for free, raw `createImageBitmap` on
- * older engines does not. Re-tried without the options bag on engines that reject
- * unknown members, where the default is already equivalent.
+ * Whether `createImageBitmap` can decode here with EXIF orientation applied.
+ * Learned once: an engine without it (older Safari), or one that doesn't know
+ * `imageOrientation: 'from-image'` and rejects it with a TypeError, sends the
+ * page to `<img>` from then on, which applies EXIF itself.
+ */
+let bitmaps = typeof createImageBitmap === 'function';
+
+/**
+ * What the page still hands to `<img>` when a bitmap decode fails, by sniffed
+ * format: bytes with no raster signature (SVG), which only a document can
+ * draw, and HEIC, which Safari's `<img>` decodes natively, sparing the WASM
+ * decoder.
+ */
+const ELEMENT_FORMATS = [null, 'heic'];
+
+/**
+ * Decode to an `ImageBitmap`, or on the page an `<img>` where bitmaps can't be
+ * oriented. A worker has no `<img>`, so there an engine that rejects the
+ * option gets a plain `createImageBitmap`, whose default is already
+ * equivalent. For every other format a bitmap's decode error is final:
+ * `<img>` would draw a broken file half blank (COR-07).
  */
 async function loadBitmap(blob) {
+  if (!isWorker && !bitmaps) return loadElement(blob);
   try {
     return await createImageBitmap(blob, { imageOrientation: 'from-image' });
   } catch (err) {
-    if (err instanceof TypeError) return createImageBitmap(blob);
-    throw err;
+    if (err instanceof TypeError) {
+      if (isWorker) return createImageBitmap(blob);
+      bitmaps = false;
+    } else if (isWorker || !ELEMENT_FORMATS.includes(await sniffFormat(blob))) throw err;
+    return loadElement(blob);
   }
 }
 
@@ -63,9 +87,11 @@ async function shouldDecodeHeic(source) {
  */
 export async function decode(source, decodeHeic) {
   const blob = await blobOf(source);
+  // Checked from the bytes on both paths: Firefox and Safari decode a cut-off file half blank (COR-07).
+  if (await isTruncated(blob)) throw fail('decode-failed', 'Failed to decode image: the file is truncated');
   let image;
   try {
-    image = await (isWorker ? loadBitmap(blob) : loadElement(blob));
+    image = await loadBitmap(blob);
   } catch (err) {
     if (!(await shouldDecodeHeic(blob))) {
       throw fail('decode-failed', 'Failed to load image', err);

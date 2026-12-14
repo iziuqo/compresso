@@ -55,7 +55,6 @@ export const KNOWN_FAILURES = {
   // A kept source keeps its EXIF, GPS included.
   'COR-04/photo-gps-compact.jpg': { findings: ['COR-04'], where: BROWSERS },
   'COR-04/photo-gps.webp': { findings: ['COR-04'], where: BROWSERS },
-  'COR-07/truncated-main-thread': { findings: ['COR-07'], where: BROWSERS },
   'COR-15/signal-type': { findings: ['COR-15'], where: BROWSERS },
   'CMP-17/decoded-smaller': { findings: ['CMP-17'], where: BROWSERS },
 
