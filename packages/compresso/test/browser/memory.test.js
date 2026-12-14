@@ -9,7 +9,6 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cdp, server } from 'vitest/browser';
 import { compress } from '../../src/compress.js';
-import { __resetCapabilities } from '../../src/platform.js';
 import { createPool } from '../../src/pool.js';
 import { fixture, generatedImage } from './support/fixtures.js';
 
@@ -49,8 +48,9 @@ async function settle(job) {
 
 describe('compress() on the main thread frees what it drew', () => {
   it('leaves no canvas holding pixels after a batch, the format check\'s included', async () => {
+    // The first compression in this file, so the format check runs inside
+    // the watch too: each test file gets fresh modules, `src/` and `dist/` alike.
     const holdingPixels = watchCanvases();
-    __resetCapabilities();
     for (const [i, photo] of photos.entries()) {
       await settle(compress(photo, { maxWidth: i % 2 ? 320 : undefined, maxSizeMB: i % 3 ? undefined : 0.02 }));
     }
