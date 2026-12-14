@@ -56,7 +56,6 @@ export const KNOWN_FAILURES = {
   'COR-04/photo-gps-compact.jpg': { findings: ['COR-04'], where: BROWSERS },
   'COR-04/photo-gps.webp': { findings: ['COR-04'], where: BROWSERS },
   'COR-15/signal-type': { findings: ['COR-15'], where: BROWSERS },
-  'CMP-17/decoded-smaller': { findings: ['CMP-17'], where: BROWSERS },
 
   // test/bundlers: the packed tarball and the seven bundler apps, in Chromium.
   // The pool can't find its worker file, so it compresses on the main thread.

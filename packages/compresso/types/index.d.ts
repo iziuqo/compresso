@@ -57,8 +57,9 @@ export interface CompressOptions {
    * Maximum decodable input resolution, in total pixels (width × height), above
    * 0. Guards against a crafted file declaring an enormous resolution from a
    * tiny number of bytes; a larger image rejects with `code: 'too-large'`.
-   * 0, below 0 or not a number: `TypeError`. Default: 100,000,000 (100 MP —
-   * well above any real camera photo), also for `undefined` and `null`. Pass
+   * 0, below 0 or not a number: `TypeError`. Default: 100,000,000 (100 MP,
+   * about twice a 45 MP camera photo; a 108 or 200 MP phone photo is refused),
+   * also for `undefined` and `null`. Raise it to accept those, or pass
    * `Infinity` to disable.
    */
   maxInputPixels?: number;
@@ -113,9 +114,12 @@ export interface CompressResult {
   width: number;
   /** Output height in pixels, as encoded (see `width`). */
   height: number;
-  /** Original width in pixels */
+  /**
+   * Original width in pixels, upright: the file's own size, even when the
+   * browser decoded it smaller, as a low-memory phone does with a large photo.
+   */
   originalWidth: number;
-  /** Original height in pixels */
+  /** Original height in pixels (see `originalWidth`). */
   originalHeight: number;
   /** Original file size in bytes */
   originalSize: number;

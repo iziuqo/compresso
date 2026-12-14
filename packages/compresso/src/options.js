@@ -23,9 +23,13 @@ const ABOVE_ZERO = [(value) => !(value > 0), 'above 0'];
  * `maxInputPixels` caps decodable input resolution (width × height). A crafted
  * file can declare pixel dimensions that make the browser attempt an enormous
  * allocation from a tiny number of bytes — a "pixel flood," the image analogue
- * of a decompression bomb. 100 MP is roughly 4× a 45 MP full-frame camera
- * photo — generous enough that no real photo trips it, bounded enough to cap
- * worst-case decode memory. Only an explicit `Infinity` disables it.
+ * of a decompression bomb. 100 MP is about twice a 45 MP full-frame camera
+ * photo, but not above every real photo: a 108 or 200 MP phone shot, or a
+ * 102 MP medium-format one, is refused with `kind: 'too-large'`. Nor does it
+ * bound memory on every device: 100 MP decodes to 400 MB of RGBA, more than
+ * many phones give one page, so those decode smaller (see compress.js) or the
+ * canvas steps down. Raise it to accept larger photos; only an explicit
+ * `Infinity` disables it.
  *
  * Each check stops a value that broke the
  * output: a non-string format threw an unhelpful error, a quality that isn't

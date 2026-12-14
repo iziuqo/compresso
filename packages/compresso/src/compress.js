@@ -98,27 +98,23 @@ async function pipeline(decodeHeic, source, options, job) {
   const bgColor = mimeType === 'image/jpeg' ? opts.backgroundColor : null;
 
   report(opts, 0.1, 'loading');
-  if (source instanceof Blob) {
-    // Pre-decode: rejects a grossly oversized JPEG/PNG/WebP before the expensive
-    // decode call allocates anything. Scoped to Blob/File sources — probing a
-    // remote URL cheaply would need a ranged fetch not every server honors, so
-    // URL sources rely on the post-decode check below instead. A probe failure
-    // (unrecognized/truncated header) must never block an otherwise-valid file,
-    // so it falls through to the post-decode check rather than rejecting here.
-    const probed = await probeDimensions(source).catch(() => null);
-    if (probed && probed.width * probed.height > opts.maxInputPixels) {
-      throw tooLargeError();
-    }
-  }
-  const { image, width: originalWidth, height: originalHeight } = await decode(source, decodeHeic);
+  // Pre-decode: rejects a grossly oversized JPEG/PNG/WebP/GIF/BMP before the
+  // expensive decode call allocates anything. Scoped to Blob/File sources —
+  // probing a remote URL cheaply would need a ranged fetch not every server
+  // honors, so URL sources rely on the post-decode check below instead. A probe
+  // failure (unrecognized/truncated header) must never block an otherwise-valid
+  // file, so it falls through to the post-decode check rather than rejecting here.
+  const probed = source instanceof Blob ? await probeDimensions(source).catch(() => null) : null;
+  if (probed) checkPixels(probed.width, probed.height, opts.maxInputPixels);
+  const { image, width: decodedWidth, height: decodedHeight } = await decode(source, decodeHeic);
   job.image = image;
   throwIfAborted(opts.signal);
 
   // Post-decode: defense-in-depth, and the only guard for HEIC/AVIF/URL sources,
   // where the pre-decode probe above doesn't apply.
-  if (originalWidth * originalHeight > opts.maxInputPixels) {
-    throw tooLargeError();
-  }
+  checkPixels(decodedWidth, decodedHeight, opts.maxInputPixels);
+  // The canvas draws what was decoded; the result reports the photo's own size.
+  const { width: originalWidth, height: originalHeight } = sourceSize(probed, decodedWidth, decodedHeight);
 
   report(opts, 0.3, 'resizing');
   // Cap only when auto-format had to fall back to JPEG (the browser can't encode
@@ -145,12 +141,12 @@ async function pipeline(decodeHeic, source, options, job) {
     async prepare(maxLongEdge = Infinity) {
       for (let edge = Math.min(maxLongEdge, EDGE_LIMITS[formats[0]] ?? MAX_CANVAS_EDGE); ; ) {
         ({ width, height } = calculateDimensions(
-          originalWidth,
-          originalHeight,
+          decodedWidth,
+          decodedHeight,
           Math.min(opts.maxWidth ?? Infinity, edge),
           Math.min(opts.maxHeight ?? Infinity, edge)
         ));
-        canvas = renderToCanvas(image, originalWidth, originalHeight, width, height, bgColor);
+        canvas = renderToCanvas(image, decodedWidth, decodedHeight, width, height, bgColor);
         if (canvas) break;
         // The browser can't hold a canvas this big (CMP-03): halve the pixels.
         // `width` and `height` then report the size really encoded.
@@ -229,10 +225,29 @@ async function pipeline(decodeHeic, source, options, job) {
   };
 }
 
-function report(opts, progress, stage) {
-  opts.onProgress?.({ progress, stage });
+function tooLargeError(message = 'Image exceeds the maximum decodable size') {
+  return fail('too-large', message);
 }
 
-function tooLargeError() {
-  return fail('too-large', 'Image exceeds the maximum decodable size');
+/** The pixel-flood guard: refuses more than `maxInputPixels`, and says how to allow it. */
+function checkPixels(width, height, maxInputPixels) {
+  if (width * height > maxInputPixels) throw tooLargeError(`Image exceeds maxInputPixels (${maxInputPixels}): raise it to allow it`);
+}
+
+/**
+ * The photo's own size: its header's, when the browser decoded it smaller in
+ * both dimensions, as a low-memory Android phone does with a large JPEG
+ * (CMP-17), so the result shows the downscale; else what was decoded. The
+ * header holds the stored size, before EXIF rotation, so it is turned to the
+ * decoded shape first.
+ */
+function sourceSize(header, width, height) {
+  if (!header) return { width, height };
+  const turned = header.width > header.height !== width > height;
+  const original = turned ? { width: header.height, height: header.width } : header;
+  return original.width > width && original.height > height ? original : { width, height };
+}
+
+function report(opts, progress, stage) {
+  opts.onProgress?.({ progress, stage });
 }
