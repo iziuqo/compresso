@@ -48,6 +48,14 @@ describe('compress() — real decode, committed fixtures (every CI run, every en
     await expectHonestResult(result, file);
   });
 
+  it('decodes HEIC that says nothing of itself, by its bytes, as Windows and Android hand it over', async () => {
+    const file = await fixture('sample.heic', { type: '', name: 'image' });
+    for (const source of [file, new Blob([file])]) {
+      const result = await compress(source, { format: 'jpeg' });
+      expect([result.originalWidth, result.originalHeight]).toEqual([64, 64]);
+    }
+  });
+
   it('decodes AVIF input and compresses it, respecting the never-bigger guarantee', async () => {
     // Notably exercises the "no re-encode in the target format beats the
     // source" fallback on WebKit, where auto falls back to JPEG and AVIF's

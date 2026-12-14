@@ -97,3 +97,30 @@ describe('renderToCanvas: canvases the browser really accepts (CMP-03)', () => {
     expect(target.ctx.drawImage).toHaveBeenCalledWith(image, 0, 0, 2000, 1125);
   });
 });
+
+describe('renderToCanvas: nothing held but the canvas it returns (CMP-07)', () => {
+  const image = {};
+
+  it('frees every halving step once the next is drawn', () => {
+    limit = Infinity;
+    createCanvas.mockClear();
+    // 8000 × 6000 to 1000 × 750: steps at 4000 × 3000 and 2000 × 1500.
+    const canvas = renderToCanvas(image, 8000, 6000, 1000, 750);
+    const canvases = made().map((made) => made.canvas);
+    expect(canvases).toHaveLength(3);
+    expect(canvases.filter((step) => step !== canvas).map((step) => step.width * step.height)).toEqual([0, 0]);
+    expect(canvas).toMatchObject({ width: 1000, height: 750 });
+  });
+
+  it('frees every canvas it made when a draw throws', () => {
+    limit = Infinity;
+    createCanvas.mockClear();
+    // The first halving step draws; the second runs out of memory.
+    const step = (drawImage) => (width, height) => ({ canvas: { width, height }, ctx: { drawImage } });
+    createCanvas
+      .mockImplementationOnce(step(() => {}))
+      .mockImplementationOnce(step(() => { throw new Error('out of memory'); }));
+    expect(() => renderToCanvas(image, 8000, 6000, 1000, 750)).toThrow('out of memory');
+    expect(made().map(({ canvas }) => canvas.width * canvas.height)).toEqual([0, 0]);
+  });
+});

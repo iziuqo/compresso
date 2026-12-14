@@ -12,13 +12,22 @@ export function resolveFormat(preferred, writable, fallback = 'jpeg') {
 }
 
 /**
- * Throws the standard cancellation error. React Native has no `DOMException`,
- * so there it is an `Error` with the same `name`, which is what callers check.
+ * The error a cancel rejects with, as `fetch()` does: the caller's own
+ * `signal.reason` when it gave one, else an `AbortError`, a `DOMException`
+ * where there is one. React Native has none, so there it is an `Error` with
+ * the same `name`, which is what callers check. An `AbortError`, the
+ * browser's default reason included, also carries the 1.x `kind: 'aborted'`.
  */
-export function throwIfAborted(signal) {
-  if (!signal?.aborted) return;
+export function abortError(signal) {
   const message = 'Compression aborted';
-  throw typeof DOMException === 'function'
+  const reason = signal?.reason ?? (typeof DOMException === 'function'
     ? new DOMException(message, 'AbortError')
-    : Object.assign(new Error(message), { name: 'AbortError' });
+    : Object.assign(new Error(message), { name: 'AbortError' }));
+  if (reason?.name === 'AbortError') reason.kind = 'aborted';
+  return reason;
+}
+
+/** Throws `abortError(signal)` once `signal` is aborted. */
+export function throwIfAborted(signal) {
+  if (signal?.aborted) throw abortError(signal);
 }

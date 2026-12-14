@@ -71,8 +71,8 @@ labelled as what it is.
 ## Names
 
 The names match the planner (`compresso.js/plan`), whose decisions already
-carry `kept` and `missedTarget`, and the multi-format plan's result shape, so
-photos, videos and PDFs share one vocabulary. `detectFormat()` returns the
+carry `kept` and `missedTarget`, so photos and, later, videos and PDFs share
+one vocabulary. `detectFormat()` returns the
 same canonical names.
 
 ## Compatibility

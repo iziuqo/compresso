@@ -35,6 +35,23 @@ export async function decodeImage(blob, format) {
   }
 }
 
+/** The quadrant colours every orientation fixture displays: TL red, TR green, BL blue, BR white. */
+const UPRIGHT = [[220, 20, 20], [20, 200, 20], [20, 20, 220], [240, 240, 240]];
+
+/** Asserts that a result made from an orientation fixture is 48 × 32 and upright, not rotated or mirrored. */
+export async function expectUpright(result) {
+  expect([result.width, result.height]).toEqual([48, 32]);
+  const img = await decodeImage(result.blob, result.format);
+  const { naturalWidth: w, naturalHeight: h } = img;
+  const ctx = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0);
+  // RGB at each corner's centre-ish pixel.
+  [[w / 4, h / 4], [(3 * w) / 4, h / 4], [w / 4, (3 * h) / 4], [(3 * w) / 4, (3 * h) / 4]].forEach(([x, y], i) => {
+    const rgb = ctx.getImageData(Math.floor(x), Math.floor(y), 1, 1).data;
+    UPRIGHT[i].forEach((channel, c) => expect(Math.abs(rgb[c] - channel), `corner ${i}`).toBeLessThan(48));
+  });
+}
+
 async function displayedSize(blob, format) {
   const img = await decodeImage(blob, format);
   return { width: img.naturalWidth, height: img.naturalHeight };

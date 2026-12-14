@@ -1,7 +1,7 @@
 /**
  * The one list of known failures: which test cases still expose a confirmed
- * finding, in which environments, and how the failure shows. Finding IDs are
- * the assessment's (see the quality plan's appendix). Environments are the
+ * finding, in which environments, and how the failure shows. Finding IDs
+ * (COR-03 and the like) are those of the library's quality review. Environments are the
  * browser engines (`chromium`, `firefox`, `webkit`) and `node` for unit tests;
  * test/bundlers runs as `chromium`, and test/lab as each engine it opens, or
  * as `ios-<major>` in iPhone Safari on a simulator.
@@ -41,9 +41,6 @@ export const matrixRow = (row) => (error) => {
   return Boolean(error?.actual) && Object.keys({ ...row, ...error.actual }).every((key) => matches(row[key], error.actual[key]));
 };
 
-/** A `failsWith` for a list check: true when the failed assertion saw exactly `list`. */
-export const saw = (list) => (error) => JSON.stringify(error?.actual) === JSON.stringify(list);
-
 /** The bundler matrix's columns: the build, the page load, each check in test/bundlers/app.js, then the build's warnings. */
 export const MATRIX = ['build', 'load', 'mainJpeg', 'poolJpeg', 'poolHeic', 'mainHeic', 'warnings'];
 
@@ -51,54 +48,21 @@ export const MATRIX = ['build', 'load', 'mainJpeg', 'poolJpeg', 'poolHeic', 'mai
 const row = (...cells) => Object.fromEntries(MATRIX.map((key, i) => [key, cells[i] ?? NOT_RUN]));
 const NO_WORKERS = /ran without real workers/;
 const POOL_ON_MAIN_THREAD = ['ok', 'ok', 'ok', NO_WORKERS, NO_WORKERS, 'ok'];
-/** esbuild's warning about the exports map listing `types` last (PKG-07). */
-const TYPES_LAST = /The condition "types" here will never be used/;
 
 /** Case key → the findings it exposes, where they reproduce, and (optionally) how. */
 export const KNOWN_FAILURES = {
   // One case per finding, from test/browser/findings.test.js and the unit tests.
-  'COR-03/format': {
-    findings: ['COR-03'], where: BROWSERS,
-    // compress() reads `format.toLowerCase()` without a default.
-    failsWith: (error) => error instanceof TypeError && /toLowerCase/.test(error.message),
-  },
-  'COR-03/backgroundColor': { findings: ['COR-03'], where: BROWSERS },
-  'COR-03/maxInputPixels': { findings: ['COR-03'], where: BROWSERS },
   // A kept source keeps its EXIF, GPS included.
   'COR-04/photo-gps-compact.jpg': { findings: ['COR-04'], where: BROWSERS },
   'COR-04/photo-gps.webp': { findings: ['COR-04'], where: BROWSERS },
-  'COR-07/truncated-main-thread': { findings: ['COR-07'], where: BROWSERS },
-  'COR-08/pool-abort-name': { findings: ['COR-08'], where: BROWSERS },
-  'COR-08/decode-error-kind': { findings: ['COR-08'], where: BROWSERS },
-  'COR-10/after-destroy': { findings: ['COR-10'], where: BROWSERS },
   'COR-15/signal-type': { findings: ['COR-15'], where: BROWSERS },
-  'COR-15/formatBytes': { findings: ['COR-15'], where: ['node'] },
-  'CMP-17/decoded-smaller': { findings: ['CMP-17'], where: BROWSERS },
 
   // test/bundlers: the packed tarball and the seven bundler apps, in Chromium.
-  'package/publint': {
-    findings: ['PKG-07'], where: ['chromium'],
-    failsWith: saw(['.', './plan', './pool'].map((entry) => `EXPORTS_TYPES_SHOULD_BE_FIRST exports ${entry} types`)),
-  },
-  'package/attw': {
-    findings: ['PKG-07'], where: ['chromium'],
-    failsWith: saw([
-      'CJSResolvesToESM ./pool node16-cjs',
-      'FallbackCondition . bundler', 'FallbackCondition . node16-cjs', 'FallbackCondition . node16-esm',
-      'FallbackCondition ./plan bundler', 'FallbackCondition ./plan node16-cjs', 'FallbackCondition ./plan node16-esm',
-      'FallbackCondition ./pool bundler', 'FallbackCondition ./pool node16-esm',
-      'FalseESM types/index.d.ts', 'FalseESM types/plan.d.ts',
-      'InternalResolutionError types/pool.d.ts',
-    ]),
-  },
   // The pool can't find its worker file, so it compresses on the main thread.
   'bundler/rollup': { findings: ['PKG-02'], where: ['chromium'], failsWith: matrixRow(row(...POOL_ON_MAIN_THREAD, 'ok')) },
-  'bundler/esbuild-esm': { findings: ['PKG-02', 'PKG-07'], where: ['chromium'], failsWith: matrixRow(row(...POOL_ON_MAIN_THREAD, TYPES_LAST)) },
-  // Importing the pool resolves a URL against `import.meta.url`, which an IIFE lacks.
-  'bundler/esbuild-iife': {
-    findings: ['PKG-03', 'PKG-07'], where: ['chromium'],
-    failsWith: matrixRow(row('ok', /Failed to construct 'URL'/, NOT_RUN, NOT_RUN, NOT_RUN, NOT_RUN, TYPES_LAST)),
-  },
+  'bundler/esbuild-esm': { findings: ['PKG-02'], where: ['chromium'], failsWith: matrixRow(row(...POOL_ON_MAIN_THREAD, 'ok')) },
+  // An IIFE has no `import.meta.url` to find the worker by, so the pool runs on the main thread.
+  'bundler/esbuild-iife': { findings: ['PKG-02'], where: ['chromium'], failsWith: matrixRow(row(...POOL_ON_MAIN_THREAD, 'ok')) },
 
   // test/lab: the device lab page's checks (lab/checks.mjs). iPhone Safari:
   // iOS 26's canvas labels bytes that aren't AVIF as image/avif and ignores

@@ -6,6 +6,199 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ## [Unreleased]
 
+### Added
+
+- **`compressMany()` on the main entry too.** `import { compressMany } from
+  'compresso.js'` takes the same files, options and `onProgress` as the
+  pool's, and resolves with one `Promise.allSettled`-shaped outcome per file,
+  running them one at a time on the main thread. `createCompressor()` has it
+  too.
+- **Every error has a stable `code`**, the same from `compress()` and from
+  the pool: `'decode-failed'`, `'fetch-failed'`, `'too-large'`,
+  `'invalid-option'` and eight more, in a table in the README and in the
+  types (`ErrorCode`). Each failure is a `CompressoError`, exported from both
+  entries, whose short message names the cause and links the code's
+  docs page, which gives the fix, with the browser's own error as `cause`. `kind` keeps its 1.x
+  values. Option `TypeError`s stay `TypeError`s, with `code:
+  'invalid-option'`.
+
+### Changed
+
+- **Size budget: under 7 KB gzipped.** Error codes, one options reader, device
+  limits, truncation checks, clear pool states and freeing memory after each job
+  take the main entry from 5.2 KB to 6.7 KB (`compress()` alone: 6.0 KB), the
+  pool entry to 8.05 KB and the worker to 6.1 KB. A lean pass over the combined
+  code found no safe cut, so each `size-limit` entry now sits just above its
+  measured size. The READMEs and the package description say so.
+
+- **Size budgets measure what an app really imports.** Each `size-limit`
+  entry now says what it measures: `import { compress }`, `import { createPool }`,
+  `import { planPhoto }` and `import { planVideo }` are bundled the way an app
+  bundles them (with `@size-limit/esbuild`, a new dev dependency), and the
+  whole built files keep their own entries and budgets.
+- **A nightly job holds the speed of the benchmark corpus.** Each case runs five
+  times in Chromium, Firefox and WebKit, and the night fails when its median is
+  more than 25% over the committed baseline for that browser. It never blocks a
+  pull request; how to record baselines is in `test/browser/README.md`.
+- **The READMEs send photos above a few megapixels to the pool**, with what a
+  48 MP WebP costs on the main thread and in the pool, measured in Chromium.
+
+- **A value that would break the output rejects with a `TypeError`** naming
+  the option, the value and what it accepts, before any work:
+  `maxWidth`, `maxHeight` or `maxInputPixels` of 0, below 0 or not a number
+  (it gave a 1 × 1 image, refused every file, or turned the guard off), a
+  `quality` that isn't a number, a `format` that isn't a string. Values merely
+  clamped or ignored today, such as `quality: 80`, keep working in 1.x; the
+  RFC lists them for 2.0. Every option's type docs now give its unit, range
+  and default.
+- **`compressMany()` takes `input.files` as it is.** Both entries accept a
+  `FileList`, an array or any other iterable; a single file, a string or
+  anything else that isn't a list of files still rejects with a `TypeError`.
+- **A destroyed pool says so at once.** `compress()` and `compressMany()`
+  after `pool.destroy()` reject straight away with `kind: 'destroyed'`. A job
+  still waiting for the pool's first format check when `destroy()` came used
+  to wait forever; it now rejects with `kind: 'aborted'`, as queued jobs do,
+  so a React StrictMode double mount (create, destroy, create) leaves no
+  promise pending. Jobs waiting their turn on a main-thread pool are
+  cancelled by `destroy()` too.
+- **A cancel rejects with the signal's `reason`**, as `fetch()` does, when
+  you abort with one (`controller.abort(reason)`); otherwise with an
+  `AbortError`, which keeps `kind: 'aborted'`. Messages now end with the
+  docs link: match on `code`, not on the text.
+- **A URL source is fetched first on the main thread too**, as in the pool,
+  so both paths read the same bytes and report the same error.
+
+- **`isHeicSource()` no longer matches every untyped Blob.** A Blob with
+  neither a type nor a name now gives `false`, since nothing about it says
+  HEIC. `compress()` still decodes HEIC that arrives untyped, and now also
+  when its name doesn't say HEIC either, as Windows and Android can hand it
+  over: when native decoding fails, an untyped source's bytes are checked for
+  a HEIC `ftyp` brand.
+- **`__setCapabilities` and `__resetCapabilities` are gone from the main
+  entry.** They were internal hooks for the pool's worker and the tests,
+  never public API: no typings or docs named them. Both now live only inside
+  the library.
+- One home each for the worker check, the cancellation error and fetching a
+  URL source, so the main entry, the pool and the worker are a little smaller.
+- **Nothing is held after a job.** Every decoded bitmap is closed when its
+  job ends, whether it succeeds, fails or is aborted, and every working
+  canvas (the halving steps, a canvas a draw failed on, the format checks'
+  small canvases, and `decodeHeic()`'s in a worker) is emptied as soon as
+  it is done with, instead of waiting for the garbage collector. A long
+  batch on an iPhone no longer piles up memory until Safari reloads the page.
+- **Fewer pool workers on phones that don't report their memory.**
+  `defaultPoolSize()` now gives 2 on a touch-first device where
+  `navigator.deviceMemory` is missing (iOS Safari, Firefox on Android), found
+  from its touch points and coarse pointer rather than its user agent.
+  Devices that report their memory are sized as before.
+
+- **One decoder on the page and in the pool.** The main thread now decodes with
+  `createImageBitmap`, EXIF orientation applied, as pool workers always did, so
+  the same photo gives the same bytes on both paths: a 12 MP photo resized to
+  2048px came out about 3% larger on the page before (363 KB against 353 KB in
+  Chromium), because the page drew from an `<img>`. An `<img>` is still used
+  for SVG, and in browsers whose `createImageBitmap` is missing or can't apply
+  EXIF orientation, where it applies the orientation itself.
+- **A truncated or corrupt file now fails instead of coming back half blank.**
+  An `<img>` on the page, and Firefox's and Safari's decoders on both paths,
+  drew whatever part of a broken download arrived and left the rest blank, and
+  `compress()` returned that as a success. A JPEG, PNG or WebP that stops
+  before its end (no EOI after its image data, no IEND chunk, fewer bytes than
+  its RIFF header declares) now rejects with `kind: 'decode'` on the page and
+  in the pool, in every browser (COR-07). The check reads a few small pieces
+  of the file, about 2 ms for a 12 MP JPEG, and data after the end, like a
+  Motion Photo's video, still passes. If you relied on a cut-off file still
+  producing an image, catch the error and ask for the file again.
+- **More pixel floods are refused before decode.** The header check now reads
+  GIF and BMP files too (a top-down BMP's negative height included), and
+  follows a JPEG's segments past its first 64 KB, so a large EXIF, XMP or
+  colour-profile segment ahead of the frame header no longer hides its size.
+  The error now names `maxInputPixels` and says to raise it. The main entry's
+  size budget rises to 5.6 kB gzipped for the new header readers.
+- **jsdom and happy-dom get the clear "needs a browser" error.** They define
+  `Image` but give no 2D canvas, so `compress()` used to fail deep inside the
+  pipeline there; it now checks for a canvas with a 2D context, once per page
+  or worker.
+- **A photo the browser decodes smaller reports its real size.** A low-memory
+  Android phone can decode an 8064 × 6048 photo at 6048 × 4536; the result's
+  `originalWidth` and `originalHeight` now give the file's own size, so the
+  downscale shows.
+
+### Deprecated
+
+- `pool.cancel(id)`: the pool never hands out a job's id. Pass an
+  `AbortSignal` as `signal`, which also stops a main-thread job.
+- `compressMultiple()`: use `compressMany()`. It still works as before,
+  rejecting at the first failure.
+
+### Fixed
+
+- **The package resolves, with its types, everywhere.** The exports map lists
+  `types` first in every condition and ends each with `default`, so
+  TypeScript reads the declarations instead of falling back to the built
+  JavaScript, and esbuild no longer warns about the order. `require()`
+  gets its own CommonJS declarations (`index.d.cts`, `plan.d.cts`, copied
+  from the `.d.ts` files at build time), `typesVersions` serves the
+  subpaths' types under the old `node10` resolution, and `pool.d.ts`
+  imports `./index.js` with its extension. publint and attw now pass under
+  `node10`, `node16` and `bundler`. The one exception is by design:
+  `compresso.js/pool` is ESM-only, and the README now says so.
+- **`require('compresso.js/package.json')` works.** The manifest is exported.
+  The package also states `engines` and `funding`.
+- **The built files parse in the oldest browsers the README lists.** The pool
+  used `??=` (Chrome 85+) and the video planner `.at()` (Chrome 92+, Safari
+  15.4+), both below the documented floor; they are now plain checks with the
+  same behaviour. Reading a file's first bytes no longer needs
+  `Blob.arrayBuffer`, which Safari added only in 14: where it is missing, the
+  bytes are read through `Response`. CI now parses every file in `dist/` as
+  ES2020, so newer syntax fails the build instead of a page in an old browser.
+
+- **An option set to `undefined` or `null` gets its default, on every path**
+  ([RFC 0002](rfcs/0002-one-place-that-reads-options.md)). `compress()` and
+  the pool now read options in one place. Before, `{ maxInputPixels: undefined }`
+  turned the pixel-flood guard off on the main thread, `{ format: undefined }`
+  threw, `{ backgroundColor: undefined }` gave JPEG a black background, and
+  in the pool `{ maxInputPixels: null }` refused every file. A
+  `createCompressor()` call's `undefined` now keeps the preset, too. Only an
+  explicit `maxInputPixels: Infinity` turns the guard off.
+- **A pool cancel is an `AbortError`**, as from `compress()`; it was a plain
+  `Error`. And the pool no longer guesses an error's `kind` from its message
+  text: the worker sends the error itself, so an undecodable file has the
+  same `kind` on both paths (it had none on the main thread), and an encode
+  failure is no longer reported as `kind: 'decode'`.
+- **A URL that 404s reports a fetch failure** (`code: 'fetch-failed'`), not
+  an undecodable image. Every fetch now checks the response, the HEIC
+  codec's included.
+- **Importing `compresso.js/pool` does nothing until you create a pool.** The
+  worker's URL used to be resolved as the module loaded, against
+  `import.meta.url`, so a bundle without it (an esbuild IIFE) crashed the page
+  on load. It is now resolved inside `createPool()`; where it can't be, the
+  pool runs on the main thread with `reason: 'worker-blocked'`, and passing
+  `workerUrl` gives it real workers.
+- **`formatBytes()` reads right for every number.** It used to print
+  `undefined` past GB, `NaN` for a negative or a fraction of a byte, and
+  `1024.0 KB` just under a megabyte. It now goes up to TB, keeps a negative's
+  sign (`-1.5 KB`), rounds to whole bytes, moves up a unit rather than show
+  1,024 of one (`1.0 MB`), and gives `0 B` for anything that isn't a finite
+  number. Its base is documented: 1024, so `KB` means 1,024 bytes, as before.
+- **A URL with a query string or a hash is read by its path.**
+  `detectFormat('photo.jpg?w=200#x')` is `'jpeg'`, and `isHeicSource()` no
+  longer counts `.heic` in a query or hash as the file's extension.
+
+### Docs
+
+- The 100 MP default is described as it is: about twice a 45 MP camera photo,
+  so 108 and 200 MP phone photos are refused unless `maxInputPixels` is
+  raised. Output being sRGB, with Display P3 colours flattened, is documented.
+
+- **The changelog's links work.** Each version links to its diff from the one
+  before, or to its npm page where no git tag exists; 0.4.0 says it was never
+  published, and 0.1.1 has an entry.
+- **CONTRIBUTING is a short guide with a documentation standard**, and
+  SECURITY.md lists the supported versions and what happens after a report.
+- The README's "Why This Exists" figures are a labelled worked example, not
+  measurements.
+
 ## [1.1.0-beta.2] — 2026-11-15
 
 Beta on the `next` tag (`npm i compresso.js@next`); `latest` stays 1.0.3.
@@ -231,7 +424,10 @@ Beta on the `next` tag (`npm i compresso.js@next`); `latest` stays 1.0.3.
   jsDelivr (`compresso.js@1/+esm`), which rewrites the optional HEIC decoder's
   import so HEIC works with no bundler.
 
-## [1.0.2] — 2026-08-04
+## [1.0.2] — 2026-08-05
+
+The first 1.x version with a git tag, so its diff also covers 1.0.0-rc.1, 1.0.0
+and 1.0.1, which reached npm without one.
 
 ### Fixed
 - **Never-bigger guarantee ([#6](https://github.com/iziuqo/compresso/issues/6)).**
@@ -240,7 +436,7 @@ Beta on the `next` tag (`npm i compresso.js@next`); `latest` stays 1.0.3.
   itself return a blob bigger than the source, for a very small or already-
   incompressible input — a hole in the "never larger than input" promise. The
   fallback to the source's own bytes when nothing achievable in the target
-  format fits (added while building out the M1 test suite) already closes this
+  format fits (added while building out the first test suite) already closes this
   for real image inputs; this release adds a deterministic regression test
   (`test/compress-never-bigger.test.js`) that pins the behavior directly against
   `shrinkToFit`'s fallback path, rather than relying on it being incidentally
@@ -262,9 +458,9 @@ Docs and metadata only — no code changes.
 
 ## [1.0.0-rc.1] — 2026-08-04
 
-Published to npm's `next` dist-tag, not `latest` — see the plan's §2.2/§8 for the
-soak (a real `compresso-app` migration plus an independent `examples/vanilla` batch
-sample) this pre-release exists to validate before `1.0.0` promotes.
+Published to npm's `next` dist-tag, not `latest`: a soak (a real `compresso-app`
+migration plus an independent `examples/vanilla` batch sample) had to pass before
+`1.0.0` was promoted.
 
 ### Added
 - **Resource-exhaustion guard (`maxInputPixels`).** A crafted file can declare pixel
@@ -331,12 +527,12 @@ sample) this pre-release exists to validate before `1.0.0` promotes.
   `stats()`), the `size`/`workerUrl`/`heicToUrl`/`maxQueueLength`/`timeoutMs` options, the CSP
   requirements for worker construction (`worker-src`) and HEIC decoding (`'wasm-unsafe-eval'`),
   and a short migration pointer for anyone replacing a hand-rolled pool (`compresso-app`'s own
-  migration, M5, follows this same shape — see the plan's §8).
-- **`examples/vanilla/batch.html`** (M5, plan §8 step 7): a minimal, dependency-free
+  migration follows this same shape).
+- **`examples/vanilla/batch.html`**: a minimal, dependency-free
   `<script type="module">` example using `createPool()`/`compressMany()` against the published
   package via unpkg — the independent validation venue the migration soak calls for, separate
-  from `compresso-app`'s own CI. Manually exercised against a real batch in Chromium and, as of
-  M6, real desktop Safari (a temporary, reverted-before-commit local build swap plus
+  from `compresso-app`'s own CI. Manually exercised against a real batch in Chromium and in
+  real desktop Safari (a temporary, reverted-before-commit local build swap plus
   `osascript`-driven Safari, since the iOS Simulator wasn't available this session): a real
   `createPool()` spun up an actual Worker-backed pool (`pool.stats().size` reflected a real
   `defaultPoolSize()`, not the fallback path's `0`) and compressed two real JPEG fixtures through
@@ -372,7 +568,7 @@ sample) this pre-release exists to validate before `1.0.0` promotes.
   photo; both now pass with no test-side workaround.
 - **HEIC input through `compresso.js/pool` was silently broken in bundled
   consumers (Vite confirmed), and unusable inside a worker at all regardless
-  of bundler.** Found during M5's real migration (`compresso-app` onto the
+  of bundler.** Found during the real migration (`compresso-app` onto the
   published package) — the exact scenario a plain dev-server test can't
   surface, since it only shows up after a real production build. Two
   independent problems, both fixed:
@@ -397,8 +593,7 @@ sample) this pre-release exists to validate before `1.0.0` promotes.
 
   Both are covered by a new browser test (`decodes HEIC input through a real
   worker` in `test/browser/pool.test.js`) and were verified by hand against
-  `compresso-app`'s actual Vite production build, not just this suite — see
-  the M5 notes in `_docs/LIB_V1_WORKERS_PLAN.md` for the full trace. **Known,
+  `compresso-app`'s actual Vite production build, not just this suite. **Known,
   accepted residual**: the consuming app's bundler can end up shipping the
   HEIC codec more than once (once for the main-thread's own `import('heic-to')`,
   again for the worker's `heic-to/next`, and — in `compresso-app`'s build,
@@ -444,7 +639,7 @@ sample) this pre-release exists to validate before `1.0.0` promotes.
   faster than a naively-polled assertion can reliably observe — informing how
   those specific tests poll for in-flight state.
 - Added a real-worker HEIC regression test (`decodes HEIC input through a
-  real worker` in `test/browser/pool.test.js`, M5) covering the fix above.
+  real worker` in `test/browser/pool.test.js`) covering the fix above.
   Skips cleanly on Chromium/Firefox — a confirmed, open upstream Vitest bug
   breaks dynamic `import()` calls made from inside a worker on those two
   engines specifically in browser-mode tests
@@ -455,18 +650,21 @@ sample) this pre-release exists to validate before `1.0.0` promotes.
 
 ## [1.0.0] — 2026-08-04
 
-Promoted from `1.0.0-rc.1` to npm's `latest` dist-tag (plan §2.2/§9 M6). No code changes from
-`1.0.0-rc.1` — this release *is* the validated `rc.1` artifact; only the dist-tag moves. All of
-§8's soak steps are complete: `compresso-app` fully migrated onto the real published package
+Promoted from `1.0.0-rc.1` to npm's `latest` dist-tag. No code changes from
+`1.0.0-rc.1` — this release *is* the validated `rc.1` artifact; only the dist-tag moves. Every
+soak step is complete: `compresso-app` fully migrated onto the real published package
 (re-verified against the registry install, not just the local tarball used during migration) and
 `examples/vanilla/batch.html` exercised across both Chromium and Safari.
 
-**Validation scope, stated honestly (plan §8 step 8):** battle-tested in production inside
+**Validation scope, stated honestly:** battle-tested in production inside
 `compresso-app`; validated independently against the `examples/vanilla` batch sample across
 Chromium and Safari; broader third-party validation will come from real-world usage
 post-release.
 
-## [0.4.0] — 2026-07-31
+## 0.4.0 — 2026-07-31 (never published)
+
+Never reached npm, and never tagged. Its changes first shipped in 1.0.0-rc.1,
+the next version published after 0.3.2.
 
 ### Added
 - **Web Worker support.** The platform seam now has a second backend
@@ -486,7 +684,7 @@ post-release.
   is core to what the library is for, and a second entry point would make it a
   second-class path for every consumer.
 
-## [0.3.2] — 2026-07-11
+## [0.3.2] — 2026-07-24
 
 ### Changed
 - **Internal worker-ready refactor** (no public API change). Host I/O (image decode,
@@ -533,7 +731,14 @@ post-release.
   WASM decoder (`heic-to`) only on the first HEIC file. The ~2 KB core stays
   codec-free and dependency-free for every other format.
 
-## [0.1.0] — initial release
+## [0.1.1] — 2026-06-28
+
+Published to npm without a git tag. No code changes: the package's homepage
+URL and the npm README's links, license text and CDN install option were fixed.
+
+## [0.1.0] — 2026-06-28
+
+Initial release.
 
 ### Added
 - Browser-native image compression, resizing, and format conversion via the Canvas API.
@@ -541,7 +746,17 @@ post-release.
 - `format: 'auto'` (AVIF → WebP → JPEG), `maxSizeMB` target via quality binary search,
   progress callbacks, `AbortSignal` support, and TypeScript types.
 
-[0.3.1]: https://github.com/iziuqo/compresso/releases/tag/v0.3.1
-[0.3.0]: https://github.com/iziuqo/compresso/releases/tag/v0.3.0
-[0.2.0]: https://github.com/iziuqo/compresso/releases/tag/v0.2.0
+[Unreleased]: https://github.com/iziuqo/compresso/compare/v1.1.0-beta.2...HEAD
+[1.1.0-beta.2]: https://github.com/iziuqo/compresso/compare/v1.1.0-beta.1...v1.1.0-beta.2
+[1.1.0-beta.1]: https://github.com/iziuqo/compresso/compare/v1.0.3...v1.1.0-beta.1
+[1.0.3]: https://github.com/iziuqo/compresso/compare/v1.0.2...v1.0.3
+[1.0.2]: https://github.com/iziuqo/compresso/compare/v0.3.2...v1.0.2
+[1.0.1]: https://www.npmjs.com/package/compresso.js/v/1.0.1
+[1.0.0]: https://www.npmjs.com/package/compresso.js/v/1.0.0
+[1.0.0-rc.1]: https://www.npmjs.com/package/compresso.js/v/1.0.0-rc.1
+[0.3.2]: https://github.com/iziuqo/compresso/compare/v0.3.1...v0.3.2
+[0.3.1]: https://github.com/iziuqo/compresso/compare/v0.3.0...v0.3.1
+[0.3.0]: https://github.com/iziuqo/compresso/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/iziuqo/compresso/compare/v0.1.0...v0.2.0
+[0.1.1]: https://www.npmjs.com/package/compresso.js/v/0.1.1
 [0.1.0]: https://github.com/iziuqo/compresso/releases/tag/v0.1.0

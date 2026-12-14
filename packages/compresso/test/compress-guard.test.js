@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Satisfies compress()'s environment guard so the tests below can reach the
-// pixel-dimension guard they're actually exercising.
-vi.stubGlobal('Image', class {});
+// pixel-dimension guard they're actually exercising: a canvas with a 2D context.
+vi.stubGlobal('OffscreenCanvas', class { getContext() { return {}; } });
 
 // The pixel guard's control flow — "does decode() get called, and when" — is
 // what's under test here, not real image decoding. Mocking platform.js (which
@@ -16,6 +16,7 @@ vi.mock('../src/platform.js', () => ({
   createCanvas: vi.fn(),
 }));
 
+const { bmpFlood, gifFlood, lateJpegFlood } = await import('./support/floods.js');
 const { decode } = await import('../src/platform.js');
 const { compress } = await import('../src/compress.js');
 
@@ -44,6 +45,28 @@ describe('compress() — pre-decode pixel guard (Blob/File sources)', () => {
     await expect(compress(pngWithDimensions(400, 300))).rejects.toBe(DECODE_REACHED);
     expect(decode).toHaveBeenCalledTimes(1);
   });
+
+  const floods = {
+    'a GIF': gifFlood(60000, 60000),
+    'a GIF whose frame overflows a 1 × 1 screen': gifFlood(60000, 60000, { screen: [1, 1] }),
+    'a BMP': bmpFlood(20000, 20000),
+    'a top-down BMP': bmpFlood(20000, -20000),
+    'a JPEG with its frame header past 64 KB': lateJpegFlood(20000, 20000),
+  };
+  for (const [name, flood] of Object.entries(floods)) {
+    it(`rejects ${name} before calling decode() (D6)`, async () => {
+      await expect(compress(flood)).rejects.toMatchObject({ kind: 'too-large' });
+      expect(decode).not.toHaveBeenCalled();
+    });
+  }
+
+  it('names the limit and says to raise it', async () => {
+    await expect(compress(bmpFlood(20000, -20000))).rejects.toThrow('Image exceeds maxInputPixels (100000000): raise it to allow it');
+  });
+
+  it('lets a flood through to decode() when maxInputPixels allows it', async () => {
+    await expect(compress(lateJpegFlood(20000, 20000), { maxInputPixels: Infinity })).rejects.toBe(DECODE_REACHED);
+  });
 });
 
 describe('compress() — post-decode pixel guard (every source, incl. URL strings)', () => {
@@ -59,5 +82,25 @@ describe('compress() — post-decode pixel guard (every source, incl. URL string
     // Nothing here mocks resize/encode, so the pipeline is expected to fail past
     // the guard — the point is that it fails there, not at the guard itself.
     await expect(compress('https://example.com/photo.jpg')).rejects.not.toMatchObject({ kind: 'too-large' });
+  });
+});
+
+describe('compress() — the guard stays on unless switched off with Infinity (RFC 0002)', () => {
+  for (const maxInputPixels of [undefined, null]) {
+    it(`rejects an oversized PNG with { maxInputPixels: ${maxInputPixels} }, as with the option left out`, async () => {
+      await expect(compress(pngWithDimensions(20000, 20000), { maxInputPixels })).rejects.toMatchObject({ kind: 'too-large' });
+      expect(decode).not.toHaveBeenCalled();
+    });
+  }
+
+  it('lets it through with { maxInputPixels: Infinity }', async () => {
+    await expect(compress(pngWithDimensions(20000, 20000), { maxInputPixels: Infinity })).rejects.toBe(DECODE_REACHED);
+  });
+
+  it('rejects a value that would refuse every file or turn the guard off, before any work', async () => {
+    for (const maxInputPixels of [0, -1, NaN]) {
+      await expect(compress(pngWithDimensions(400, 300), { maxInputPixels })).rejects.toThrow(TypeError);
+    }
+    expect(decode).not.toHaveBeenCalled();
   });
 });
