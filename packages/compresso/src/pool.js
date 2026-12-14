@@ -308,7 +308,8 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
   // `{ ...options }`: a copy, taken at the call, so a caller that reuses its
   // options object can't change a job that is still waiting.
   async function compress(file, { ...options } = {}) {
-    caps ??= await (capsPromise ??= ensureCapabilities());
+    // Plain checks, not `??=`: Chrome 81 and Firefox 74 can't parse ES2021.
+    if (caps == null) caps = await (capsPromise || (capsPromise = ensureCapabilities()));
     // SVG too: a worker can't decode it, and the main thread returns it as it is.
     if (reason || detectFormat(file || '') === 'svg') return onMainThread(file, options);
     if (options.signal?.aborted) throw poolError('Compression cancelled', 'aborted');

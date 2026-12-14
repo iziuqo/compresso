@@ -11,7 +11,7 @@
 const MAX_PROBE_BYTES = 65536;
 
 export async function probeDimensions(blob) {
-  const head = await bytes(blob, MAX_PROBE_BYTES);
+  const head = await readBytes(blob, MAX_PROBE_BYTES);
   return { png: probePng, jpeg: probeJpeg, webp: probeWebp }[formatOf(head)]?.(head) ?? null;
 }
 
@@ -22,7 +22,7 @@ export async function probeDimensions(blob) {
  * never by a label.
  */
 export async function sniffFormat(blob) {
-  return formatOf(await bytes(blob, 64));
+  return formatOf(await readBytes(blob, 64));
 }
 
 /**
@@ -37,13 +37,13 @@ export async function sniffFormat(blob) {
 export async function isAnimated(blob, format) {
   if (format === 'png') {
     // Chunks: length, type, data, CRC. https://www.w3.org/TR/png/#acTL-chunk
-    for (let o = 8, c; (c = await bytes(blob.slice(o), 12)).length === 12; o += 12 + readUint32BE(c, 0)) {
+    for (let o = 8, c; (c = await readBytes(blob.slice(o), 12)).length === 12; o += 12 + readUint32BE(c, 0)) {
       const type = fourCC(c, 4);
       if (type === 'acTL') return readUint32BE(c, 8) > 1;
       if (type === 'IDAT') break;
     }
   }
-  const b = await bytes(blob, format === 'gif' ? blob.size : 32);
+  const b = await readBytes(blob, format === 'gif' ? blob.size : 32);
   if (format === 'webp') return fourCC(b, 12) === 'VP8X' && (b[20] & 2) > 0;
   if (format === 'gif') {
     // After the 13-byte header and the global colour table: extensions
@@ -61,7 +61,15 @@ export async function isAnimated(blob, format) {
   return false;
 }
 
-const bytes = async (blob, length) => new Uint8Array(await blob.slice(0, length).arrayBuffer());
+/**
+ * The first `length` bytes of `blob`. Every read of blob bytes in src/ goes
+ * through here: `Blob.arrayBuffer` arrived only in Safari 14, below the
+ * documented floor of 13.1, where `Response` reads the same bytes.
+ */
+export async function readBytes(blob, length) {
+  const head = blob.slice(0, length);
+  return new Uint8Array(await (head.arrayBuffer ? head.arrayBuffer() : new Response(head).arrayBuffer()));
+}
 
 // An ISOBMFF file (`ftyp`, as MP4 also is) is AVIF when an AVIF brand
 // appears in its ftyp box, else HEIC when a HEIF one does.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { isAnimated, probeDimensions, sniffFormat } from '../src/probe.js';
+import { isAnimated, probeDimensions, readBytes, sniffFormat } from '../src/probe.js';
 
 const ASSETS_DIR = fileURLToPath(new URL('../../../_assets', import.meta.url));
 const hasCorpus = existsSync(ASSETS_DIR);
@@ -102,6 +102,25 @@ describe('probeDimensions — synthetic fixtures (always run, no corpus needed)'
 
   it('never throws on an empty blob', async () => {
     await expect(probeDimensions(new Blob([]))).resolves.toBeNull();
+  });
+});
+
+describe('readBytes — Safari 13.1 has no Blob.arrayBuffer', () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+
+  it('reads the first bytes with Blob.arrayBuffer', async () => {
+    await expect(readBytes(new Blob([png]), 4)).resolves.toEqual(png.subarray(0, 4));
+  });
+
+  it('reads the same bytes through Response where Blob.arrayBuffer is missing', async () => {
+    const native = Object.getOwnPropertyDescriptor(Blob.prototype, 'arrayBuffer');
+    delete Blob.prototype.arrayBuffer;
+    try {
+      await expect(readBytes(new Blob([png]), 4)).resolves.toEqual(png.subarray(0, 4));
+      await expect(sniffFormat(new Blob([png]))).resolves.toBe('png');
+    } finally {
+      Object.defineProperty(Blob.prototype, 'arrayBuffer', native);
+    }
   });
 });
 

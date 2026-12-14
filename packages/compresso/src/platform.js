@@ -1,4 +1,5 @@
 import { isHeicSource, sniffHeicMagic } from './heic.js';
+import { readBytes } from './probe.js';
 
 /**
  * Platform seam — the ONLY module that touches host I/O. The pipeline
@@ -162,7 +163,7 @@ async function canEncodeAsync(format) {
     const canvas = paintProof(new OffscreenCanvas(PROOF_EDGE, PROOF_EDGE));
     return proves(format, await Promise.all(PROOF_QUALITIES.map(async (quality) => {
       const blob = await canvas.convertToBlob({ type: `image/${format}`, quality });
-      return { head: String.fromCharCode(...new Uint8Array(await blob.slice(0, HEAD_BYTES).arrayBuffer())), size: blob.size };
+      return { head: String.fromCharCode(...await readBytes(blob, HEAD_BYTES)), size: blob.size };
     })));
   } catch {
     return false;
