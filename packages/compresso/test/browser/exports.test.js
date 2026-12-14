@@ -44,4 +44,16 @@ describe('the main entry’s convenience exports, every engine', () => {
     expect([two.format, two.width]).toEqual(['jpeg', 32]);
     await expectHonestResult(two, source);
   });
+
+  it('createCompressor() keeps a preset where a call says undefined or null (RFC 0002)', async () => {
+    const source = await fixture('sample.jpg');
+    const compressor = createCompressor({ format: 'jpeg', maxWidth: 32 });
+    for (const empty of [undefined, null]) {
+      const result = await compressor.compress(source, { format: empty, maxWidth: empty });
+      expect([result.format, result.width]).toEqual(['jpeg', 32]);
+      const [batch] = await compressor.compressMultiple([source], { maxWidth: empty });
+      expect(batch.width).toBe(32);
+    }
+    await expect(compressor.compress(source, { maxWidth: 0 })).rejects.toThrow(TypeError);
+  });
 });

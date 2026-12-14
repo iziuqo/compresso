@@ -12,6 +12,8 @@ const browserSuite = (name, plugins = []) => ({
   test: {
     name,
     include: ['test/browser/**/*.test.js'],
+    // Speed budgets for the benchmark corpus: unset, `check` or `record` (test/browser/support/speed.js).
+    provide: { speedMode: process.env.COMPRESSO_SPEED || 'off' },
     // Fresh instance objects per project: Vitest names them in place.
     browser: { enabled: true, provider: playwright(), headless: true, instances: BROWSERS.map((browser) => ({ browser })) },
   },
@@ -20,7 +22,12 @@ const browserSuite = (name, plugins = []) => ({
 /** The library's source folder, as Vite writes module ids. */
 const SRC = `${normalizePath(resolve(import.meta.dirname, 'src'))}/`;
 /** The built file that ships each source module the tests import. */
-const SHIPPED = { 'pool.js': 'dist/compresso.pool.mjs', 'plan.js': 'dist/compresso.plan.mjs', 'compress-video.js': 'dist/compresso.video.mjs' };
+const SHIPPED = {
+  'pool.js': 'dist/compresso.pool.mjs',
+  'plan.js': 'dist/compresso.plan.mjs',
+  'worker.js': 'dist/worker.js',
+  'compress-video.js': 'dist/compresso.video.mjs',
+};
 
 /**
  * Points the tests' imports of `src/` at `dist/`, so the same suite runs

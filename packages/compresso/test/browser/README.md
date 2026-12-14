@@ -49,6 +49,29 @@ Fixtures come from `support/fixtures.js`: `fixture(name)` loads anything in
 `test/fixtures/` (see its README and manifest) and checks its checksum on arrival, and `generatedImage(w, h)`
 draws large photo-like images on the device.
 
+## Speed budgets (nightly)
+
+The four benchmark cases that pass in every engine (`landscape.jpg`,
+`transparent-graphic.png`, `screenshot.png`, `already-optimized.webp`) are
+also speed budgets. `.github/workflows/nightly.yml` runs them every night with
+`npm run test:lib:speed`: each case runs five times, and the night fails when
+the median is more than 25% over that browser's baseline in
+`speed-baselines/<browser>.json` (`chromium`, `firefox`, `webkit`), or when a
+case has no baseline. The nightly is not part of `ci-ok`, so it never blocks a
+pull request. `support/speed.js` holds the logic; without `COMPRESSO_SPEED` the
+cases run once, untimed, as before.
+
+Baselines are milliseconds on one kind of machine, so record them on the
+runner the nightly uses, not on a laptop:
+
+1. Actions → Nightly → Run workflow, with **record new speed baselines** ticked.
+2. Download the run's `speed-baselines` artifact into `speed-baselines/` here.
+3. Commit it in a pull request that says why the baselines moved (a slower
+   case is a regression to fix first, not a baseline to raise).
+
+`npm run test:lib:speed:record` writes the same files locally, for trying a
+change; don't commit numbers from another machine.
+
 ## The files
 
 - `findings.test.js` — a case per confirmed finding (above), plus the
@@ -59,6 +82,13 @@ draws large photo-like images on the device.
 - `fixtures.test.js` runs every committed fixture through `compress()` and
   checks the result is honest and reports the manifest's size; the eight
   orientation fixtures must come out upright; the pixel flood must be refused.
+- `memory.test.js` — nothing held after a job (CMP-07): after a 40-photo
+  batch, a failure and an abort, no canvas the page made still holds pixels,
+  and no bitmap or canvas in a pool worker either (counted by
+  `support/memory-worker.js`, the pool's worker with its allocations
+  counted). In Chromium it also checks the JS heap ends within 10% of where
+  it started; that heap leaves out bitmap and canvas pixels, which the
+  counts cover.
 - `compress.test.js` — always runs; uses the small, committed, synthetic `sample.*`
   fixtures in `test/fixtures/` so CI has real coverage without depending on personal
   photos.

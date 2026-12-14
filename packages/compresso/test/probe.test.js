@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { isAnimated, probeDimensions, sniffFormat } from '../src/probe.js';
+import { isAnimated, isTruncated, probeDimensions, readBytes, sniffFormat } from '../src/probe.js';
+import { bmpFlood, gifFlood, lateJpegFlood } from './support/floods.js';
 
 const ASSETS_DIR = fileURLToPath(new URL('../../../_assets', import.meta.url));
 const hasCorpus = existsSync(ASSETS_DIR);
@@ -105,6 +106,73 @@ describe('probeDimensions — synthetic fixtures (always run, no corpus needed)'
   });
 });
 
+describe('readBytes — Safari 13.1 has no Blob.arrayBuffer', () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+
+  it('reads the first bytes with Blob.arrayBuffer', async () => {
+    await expect(readBytes(new Blob([png]), 4)).resolves.toEqual(png.subarray(0, 4));
+  });
+
+  it('reads the same bytes through Response where Blob.arrayBuffer is missing', async () => {
+    const native = Object.getOwnPropertyDescriptor(Blob.prototype, 'arrayBuffer');
+    delete Blob.prototype.arrayBuffer;
+    try {
+      await expect(readBytes(new Blob([png]), 4)).resolves.toEqual(png.subarray(0, 4));
+      await expect(sniffFormat(new Blob([png]))).resolves.toBe('png');
+    } finally {
+      Object.defineProperty(Blob.prototype, 'arrayBuffer', native);
+    }
+  });
+});
+
+describe('probeDimensions — GIF, BMP and late JPEG headers (D6, COR-09)', () => {
+  const fixture = (name) => new Blob([readFileSync(new URL(`fixtures/${name}`, import.meta.url))]);
+  const { files } = JSON.parse(readFileSync(new URL('fixtures/manifest.json', import.meta.url)));
+  const sizeOf = (name) => {
+    const { width, height } = files.find((entry) => entry.file === name);
+    return { width, height };
+  };
+
+  it('reads a GIF\'s logical screen', async () => {
+    await expect(probeDimensions(gifFlood(60000, 50000))).resolves.toEqual({ width: 60000, height: 50000 });
+    await expect(probeDimensions(fixture('photo.gif'))).resolves.toEqual(sizeOf('photo.gif'));
+    await expect(probeDimensions(fixture('animated.gif'))).resolves.toEqual(sizeOf('animated.gif'));
+  });
+
+  it('widens a GIF to a first frame that overflows its tiny screen', async () => {
+    const flood = gifFlood(40000, 30000, { screen: [1, 1], left: 100, top: 50 });
+    await expect(probeDimensions(flood)).resolves.toEqual({ width: 40100, height: 30050 });
+  });
+
+  it('reads a BMP\'s info header, a negative (top-down) height as its size', async () => {
+    await expect(probeDimensions(bmpFlood(30000, 20000))).resolves.toEqual({ width: 30000, height: 20000 });
+    await expect(probeDimensions(bmpFlood(30000, -20000))).resolves.toEqual({ width: 30000, height: 20000 });
+  });
+
+  it('reads an OS/2 BMP\'s core header', async () => {
+    await expect(probeDimensions(bmpFlood(640, 480, { core: true }))).resolves.toEqual({ width: 640, height: 480 });
+  });
+
+  it('follows a JPEG\'s segments past the first 64 KB to its frame header', async () => {
+    for (const segments of [1, 2, 10]) {
+      await expect(probeDimensions(lateJpegFlood(20000, 15000, { segments })), `${segments}`).resolves.toEqual({ width: 20000, height: 15000 });
+    }
+  });
+
+  it('gives up on a JPEG whose frame header is past its bounded read', async () => {
+    await expect(probeDimensions(lateJpegFlood(20000, 15000, { segments: 200 }))).resolves.toBeNull();
+  });
+
+  it('returns null for a JPEG cut off inside its segments', async () => {
+    const bytes = new Uint8Array(await lateJpegFlood(20000, 15000).arrayBuffer());
+    await expect(probeDimensions(new Blob([bytes.subarray(0, 100_000)]))).resolves.toBeNull();
+  });
+
+  it('still reads a real photo at its stored size', async () => {
+    await expect(probeDimensions(fixture('photo.jpg'))).resolves.toEqual(sizeOf('photo.jpg'));
+  });
+});
+
 describe('sniffFormat — what the bytes are, whatever their label says (COR-02)', () => {
   const ascii = (text) => [...text].map((c) => c.charCodeAt(0));
   const blob = (...bytes) => new Blob([new Uint8Array(bytes.flat())], { type: 'image/avif' });
@@ -193,6 +261,36 @@ describe('isAnimated — more than one frame, read from headers (COR-16)', () =>
   });
 });
 
+describe('isTruncated — a file that stops before its end (COR-07)', () => {
+  const fixture = (name) => new Uint8Array(readFileSync(new URL(`fixtures/${name}`, import.meta.url)));
+  const truncated = (...parts) => isTruncated(new Blob(parts));
+  const COMPLETE = ['photo.jpg', 'photo-gps.jpg', 'orientation-6.jpg', 'sample.png', 'animated.png', 'photo-gps.webp', 'sample.avif', 'photo.gif', 'vector.svg'];
+
+  it('passes every complete fixture', async () => {
+    for (const name of COMPLETE) await expect(truncated(fixture(name)), name).resolves.toBe(false);
+  });
+
+  it('refuses the truncated JPEG fixture, and JPEG, PNG and WebP cut anywhere after their header', async () => {
+    await expect(truncated(fixture('photo-truncated.jpg'))).resolves.toBe(true);
+    for (const name of ['photo.jpg', 'sample.png', 'photo-gps.webp']) {
+      const bytes = fixture(name);
+      for (const share of [0.1, 0.5, 0.99]) {
+        await expect(truncated(bytes.subarray(0, Math.floor(bytes.length * share))), `${name} at ${share}`).resolves.toBe(true);
+      }
+    }
+  });
+
+  it('passes a JPEG with data after its EOI, as a Motion Photo carries its video', async () => {
+    const video = new Uint8Array(200_000).map((_, i) => (i * 31) % 251);
+    await expect(truncated(fixture('photo.jpg'), video)).resolves.toBe(false);
+  });
+
+  it('leaves bytes it cannot walk to the decoder', async () => {
+    await expect(truncated(new Uint8Array([0xff, 0xd8, 0x00, 0x00, 0x00, 0x00]))).resolves.toBe(false);
+    await expect(truncated(new Uint8Array(512).fill(7))).resolves.toBe(false);
+  });
+});
+
 describe.skipIf(!hasCorpus)('probeDimensions — real corpus (_assets/, local-only)', () => {
   it('recognizes every real JPEG with plausible, non-oversized dimensions', async () => {
     const dir = fileURLToPath(new URL('../../../_assets/jpg', import.meta.url));
@@ -217,7 +315,7 @@ describe.skipIf(!hasCorpus)('probeDimensions — real corpus (_assets/, local-on
   });
 
   it('reads the known-good EXIF fixture at its stored (pre-rotation) resolution', async () => {
-    // Documented in PWA_PLAN.md §14: stored 1280x768, Orientation 6, displayed
+    // The fixture is stored 1280x768 with EXIF Orientation 6, displayed
     // upright as 768x1280 only after the *decoder* applies the rotation — the raw
     // SOF marker this probe reads always reports the stored, unrotated values.
     const dir = fileURLToPath(new URL('../../../_assets/jpg', import.meta.url));

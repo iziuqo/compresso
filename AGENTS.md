@@ -53,6 +53,12 @@ without Firefox or WebKit can leave those to CI.
 - Lean, clear, DRY, well documented, and fast: the library runs on every
   upload, so bundle size has a budget (`size:lib`) and the main thread must
   never block.
+- Follow the documentation standard in
+  [CONTRIBUTING.md](CONTRIBUTING.md#4-the-documentation-standard): a header
+  comment on new files, the reason inline in every comment, and every number
+  sourced or labelled as an example.
+- Plans and private notes live in the private repository, never here. No
+  public file cites one: give the reason inline instead.
 - Widest support: old Safari, Android WebView, every bundler, ESM, CJS and UMD.
 - Names say exactly what things are (`jpeg`, not `jpg`).
 - Keep README, FAQ and docs answers accurate and quotable: search engines and

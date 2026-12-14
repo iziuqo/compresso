@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 // Satisfies compress()'s environment guard so the tests below reach the real
-// planner and its never-bigger rule.
-vi.stubGlobal('Image', class {});
+// planner and its never-bigger rule: a canvas with a 2D context.
+vi.stubGlobal('OffscreenCanvas', class { getContext() { return {}; } });
 
 // This suite exercises the never-bigger rule (issue #6): when no quality the
 // planner tries produces a blob at or under the source's size, compress() must
@@ -163,11 +163,12 @@ describe('compress() — the never-bigger guarantee', () => {
   it('returns an animation untouched, whatever format was asked, without an encode (COR-16)', async () => {
     const gif = new File([readFileSync(new URL('fixtures/animated.gif', import.meta.url))], 'loop.gif', { type: 'image/gif' });
     encode.mockImplementation(async () => blobOfSize(10, 'image/jpeg'));
+    decode.mockResolvedValue({ image: {}, width: 32, height: 32 }); // the fixture's own size
 
     for (const format of ['auto', 'jpeg', 'png']) {
       const result = await compress(gif, { format, maxWidth: 5 });
       expect([result.blob, result.kept, result.reason, result.format, result.file.name, result.width], format)
-        .toEqual([gif, true, 'animated', 'gif', 'loop.gif', 10]);
+        .toEqual([gif, true, 'animated', 'gif', 'loop.gif', 32]);
     }
     expect(encode).not.toHaveBeenCalled();
   });

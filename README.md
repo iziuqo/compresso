@@ -6,16 +6,17 @@
 
 <p align="center">
   <strong>Compress, resize, and convert images in the browser.</strong><br />
-  About 5 KB gzipped, with no runtime dependencies in its core: HEIC input through an optional decoder, parallel Web Worker batching, and never-bigger output when it picks the format. No server needed.
+  Under 7 KB gzipped, with no runtime dependencies in its core: HEIC input through an optional decoder, parallel Web Worker batching, and never-bigger output when it picks the format. No server needed.
 </p>
 
+<!-- Badges come from the `badges` branch, refreshed daily by .github/workflows/badges.yml (its header says why). -->
 <p align="center">
-  <a href="https://www.npmjs.com/package/compresso.js"><img src="https://img.shields.io/npm/v/compresso.js?color=00a87e&label=npm" alt="npm version" /></a>
-  <a href="https://bundlephobia.com/package/compresso.js"><img src="https://img.shields.io/bundlephobia/minzip/compresso.js?color=0284c7&label=min%2Bgzip" alt="min+gzip size" /></a>
-  <a href="https://www.npmjs.com/package/compresso.js"><img src="https://img.shields.io/npm/dm/compresso.js?color=64748b&label=downloads" alt="npm downloads" /></a>
-  <a href="https://www.npmjs.com/package/compresso.js"><img src="https://img.shields.io/npm/types/compresso.js" alt="TypeScript types" /></a>
-  <a href="https://github.com/iziuqo/compresso/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-3ba55d" alt="MIT license" /></a>
-  <a href="https://github.com/iziuqo/compresso/stargazers"><img src="https://img.shields.io/github/stars/iziuqo/compresso?style=social" alt="GitHub stars" /></a>
+  <a href="https://www.npmjs.com/package/compresso.js"><img src="https://raw.githubusercontent.com/iziuqo/compresso/badges/npm.svg" alt="npm version" /></a>
+  <a href="https://github.com/iziuqo/compresso/blob/main/packages/compresso/package.json"><img src="https://raw.githubusercontent.com/iziuqo/compresso/badges/size.svg" alt="min+gzip size" /></a>
+  <a href="https://www.npmjs.com/package/compresso.js"><img src="https://raw.githubusercontent.com/iziuqo/compresso/badges/downloads.svg" alt="npm downloads" /></a>
+  <a href="https://www.npmjs.com/package/compresso.js"><img src="https://raw.githubusercontent.com/iziuqo/compresso/badges/types.svg" alt="TypeScript types" /></a>
+  <a href="https://github.com/iziuqo/compresso/blob/main/LICENSE"><img src="https://raw.githubusercontent.com/iziuqo/compresso/badges/license.svg" alt="MIT license" /></a>
+  <a href="https://github.com/iziuqo/compresso/stargazers"><img src="https://raw.githubusercontent.com/iziuqo/compresso/badges/stars.svg" alt="GitHub stars" /></a>
 </p>
 
 <p align="center">
@@ -23,12 +24,23 @@
   <a href="https://play.google.com/store/apps/details?id=xyz.izaias.compresso"><img src=".github/assets/google-play-badge.png" alt="Get it on Google Play" height="40" /></a>
 </p>
 
+<!-- Product Hunt's official launch badge; <picture> swaps in the dark variant for GitHub's dark theme. -->
+<p align="center">
+  <a href="https://www.producthunt.com/products/compresso?embed=true&utm_source=badge-featured&utm_medium=badge&utm_campaign=badge-compresso">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1337464&theme=dark" />
+      <img src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1337464&theme=light" alt="Compresso on Product Hunt" width="250" height="54" />
+    </picture>
+  </a>
+</p>
+
 <p align="center">
   <a href="https://compresso.izaias.xyz/compresso"><strong>▶ Try the live demo</strong></a> ·
   <a href="https://compresso.izaias.xyz/docs">Documentation</a> ·
   <a href="https://compresso.izaias.xyz/en/compare/">Compare</a> ·
   <a href="https://compresso.izaias.xyz/en/faq/">FAQ</a> ·
-  <a href="#batch--parallel-compression">Batch & Workers</a>
+  <a href="#batch--parallel-compression">Batch & Workers</a> ·
+  <a href="#behind-compresso">The story</a>
 </p>
 
 <!-- Recorded from the live demo with the app store sample photos (no people or brands). -->
@@ -42,7 +54,7 @@
 
 ## Why Compresso
 
-- **Small: about 5 KB gzipped, with no runtime dependencies in the core.** The core is the browser's own Canvas API, with no WASM and no bundled codecs. That's about the size of compressorjs, and three to four times smaller than browser-image-compression and pica ([see comparison](#comparison)).
+- **Small: under 7 KB gzipped, with no runtime dependencies in the core.** The core is the browser's own Canvas API, with no WASM and no bundled codecs. That's a little more than compressorjs, and two and a half to three times smaller than browser-image-compression and pica ([see comparison](#comparison)).
 - **iPhone HEIC/HEIF input.** Safari 17+ and iOS 17+ decode HEIC themselves. Other browsers use the optional [`heic-to`](https://www.npmjs.com/package/heic-to) decoder, which npm installs beside compresso.js and your bundler loads only the first time a HEIC file appears. It weighs about 0.8 MB gzipped and is LGPL-3.0; see [HEIC/HEIF input](#heicheif-input), including how to leave it out.
 - **Never bigger, when Compresso picks the format.** With the default `format: 'auto'`, or a format the source is already in, a lossy result is never larger than the source: if no encode beats it, the source itself comes back, and the result says so (`kept: true`). An explicit conversion is honoured even when the file grows, and a negative `savings` shows it. PNG output is lossless and exempt. [How it works, and its limits](#never-bigger-and-its-limits).
 - **Real parallel batch compression, off the main thread.** `compresso.js/pool` runs a resilient Web Worker pool — crash and timeout recovery included — for compressing many files at once without blocking the UI. Falls back to the exact same API on the main thread where Workers aren't available, so you never branch on environment yourself ([see Batch & Workers](#batch--parallel-compression)).
@@ -102,7 +114,7 @@ How Compresso compares to the popular browser-side image libraries, checked on 2
 
 | | **compresso.js** | compressorjs | browser-image-compression | pica |
 |---|:---:|:---:|:---:|:---:|
-| Bundle, min+gzip <sup>1</sup> | **5.2 KB** | 5.2 KB | 20.8 KB | 16.3 KB |
+| Bundle, min+gzip <sup>1</sup> | **6.7 KB** | 5.2 KB | 20.8 KB | 16.3 KB |
 | Runtime dependencies <sup>2</sup> | **0** in the core; `heic-to` optional, for HEIC | 2 | 1 | 2 |
 | HEIC / HEIF input | **✅** (natively in Safari, `heic-to` elsewhere) | ❌ | ❌ | ❌ |
 | Picks the best format the browser encodes | **✅** | ❌ | ❌ | ❌ |
@@ -115,7 +127,7 @@ How Compresso compares to the popular browser-side image libraries, checked on 2
 | Latest release <sup>3</sup> | 1.0.3, 2026-11-08 | 1.4.0, 2026-10-01 | 2.0.2, 2023-03-06 | 10.0.3, 2026-08-15 |
 | License | MIT | MIT | MIT | MIT |
 
-<sup>1</sup> Each package's default export bundled with esbuild (`--bundle --minify --format=esm`, dependencies included) and gzipped at level 9. compresso.js is this repository's main entry as it heads for 1.1, every export included; `compress()` alone is 4.8 KB. <sup>2</sup> The `dependencies` of each package's latest version on npm. <sup>3</sup> The publish date of each package's `latest` on npm. Features are from each package's own documentation and source at those versions.
+<sup>1</sup> Each package's default export bundled with esbuild (`--bundle --minify --format=esm`, dependencies included) and gzipped at level 9. compresso.js is this repository's main entry as it heads for 1.1, every export included; `compress()` alone is 6.0 KB. <sup>2</sup> The `dependencies` of each package's latest version on npm. <sup>3</sup> The publish date of each package's `latest` on npm. Features are from each package's own documentation and source at those versions.
 
 **When *not* to use Compresso:** for server-side/batch processing use [sharp](https://github.com/lovell/sharp); for pixel-level image editing use [Jimp](https://github.com/jimp-dev/jimp); if you only need the highest-quality downscale, [pica](https://github.com/nodeca/pica) specializes in that. Compresso is for *optimizing user-selected images in the browser before upload.*
 
@@ -153,11 +165,9 @@ import { createPool } from 'compresso.js/pool';
 const input = document.querySelector('input[type="file"]');
 const pool = createPool();
 
-// input.files is a FileList; compressMany() takes an array.
-const files = [...input.files];
-
+// compressMany() takes input.files as it is: a FileList, an array or any iterable.
 // Files run in parallel and finish in any order, so report the whole batch.
-const results = await pool.compressMany(files, { format: 'auto' }, (e) => {
+const results = await pool.compressMany(input.files, { format: 'auto' }, (e) => {
   console.log(`${Math.round(e.overallProgress * 100)}% of ${e.totalFiles} files`);
 });
 
@@ -171,7 +181,9 @@ pool.destroy();
 
 - **Same shape everywhere.** `createPool()` never throws for lack of Worker support (or a CSP that blocks worker construction) — it silently falls back to the exact same API on the main thread. You call it unconditionally; it decides how much parallelism the environment can actually offer.
 - **Self-healing.** A worker that crashes (OOM, driver fault) or goes silent past its timeout — e.g. iOS backgrounding a tab — is detected and replaced automatically. `pool.stats().recoveries` tells you if it happened. A worker file that never loads, or a worker that keeps crashing, moves the pool to the main thread instead of retrying forever, and `pool.stats()` says so.
-- **Never a whole-batch failure.** `compressMany()` results are `Promise.allSettled`-shaped — one file failing doesn't sink the other 49.
+- **Never a whole-batch failure.** `compressMany()` results are `Promise.allSettled`-shaped — one file failing doesn't sink the other 49. The main entry has the same `compressMany()`, one file at a time on the main thread.
+- **Large photos go to the pool, even one at a time.** Above a few megapixels, `compress()` on the main thread freezes the page long enough to drop frames. In headless Chromium 158 on a 4-core cloud machine, a 48 MP JPEG to WebP took about 2.8 s and blocked the page for up to 0.3 s at a time (12 MP: 0.8 s, up to 0.1 s); through the pool it took as long and never blocked the page for more than about 15 ms. Phones are slower, and Firefox and Safari aren't measured yet.
+- **Clear states.** Cancel with an `AbortSignal` as `signal`. After `pool.destroy()`, a call rejects at once with `code: 'destroyed'`, so a React StrictMode double mount leaves no promise pending.
 
 Full API (`createPool` options, `pool.stats()`, CSP requirements) is in the [package README](packages/compresso/README.md#batch--workers).
 
@@ -199,6 +211,8 @@ Compresses a single image.
 | `onProgress` | `function` | — | Progress callback `({ progress, stage })` |
 | `signal` | `AbortSignal` | — | Cancel compression |
 
+`undefined` or `null` for any option means its default, on the main thread and in the pool alike. A value that would break the output, such as `maxWidth: 0` or `quality: 'high'`, rejects with a `TypeError` naming the option, the value and what it accepts ([RFC 0002](rfcs/0002-one-place-that-reads-options.md)).
+
 <sup>§</sup> Each browser's encoder maps quality its own way: at 0.8, Safari's JPEG is more than twice the size of Chrome's or Firefox's, so a full-size photo may barely shrink there. A later release is planned to even this out; until then, a lower `quality` or a `maxSizeMB` target gives Safari users smaller files. <sup>†</sup> Original resolution is kept, except when neither dimension is set **and** the browser can't encode WebP/AVIF (auto falls back to JPEG, e.g. Safari) — then output is capped to a 2048px long edge to avoid a bloated re-encode, though never below a 720px short edge for shapes up to 32:1, so a long screenshot stays readable. Pass `Infinity` to never cap. <sup>‡</sup> With `format: 'auto'`, or a format the source is already in, lossy output is never larger than the source, regardless of this value. An explicit conversion is always honoured; a negative `savings` shows it grew. See [Never bigger, and its limits](#never-bigger-and-its-limits).
 
 #### Result
@@ -216,9 +230,13 @@ Compresses a single image.
 | `reason` | `string \| null` | Why the result isn't what was asked: `'not-smaller'` (kept, no encode beat it), `'unsupported-format'` (this browser can't encode the asked format, so it's in the best one it can), `'animated'` (an animated GIF, APNG or WebP File or Blob, kept untouched, since a re-encode would keep only its first frame) or `'vector'` (an SVG File or Blob, kept untouched and labelled `svg`); `null` when it is |
 | `missedTarget` | `boolean` | `maxSizeMB` was out of reach even at the smallest size tried; the result is the smallest file made (or a kept source, animation or SVG larger than the target) |
 
+### `compressMany(files, options?, onProgress?)`
+
+Compress a `FileList`, an array or any iterable of files one after another, on the main thread. Same options as `compress`; `onProgress` gets `fileIndex`, `totalFiles` and `overallProgress` too. Never rejects for one file's failure: it resolves with one `Promise.allSettled`-shaped entry per file, in input order, the same as the pool's `compressMany()`, which runs them in parallel, off the main thread ([the pool](#batch--parallel-compression)).
+
 ### `compressMultiple(files, options?)`
 
-Compress an array of files one after another, on the main thread. Same options as `compress`, with an extended progress callback that includes `fileIndex`, `totalFiles`, and `overallProgress`. For many files, [the pool](#batch--parallel-compression) runs them in parallel, off the main thread.
+Deprecated: use `compressMany()`. Compresses an array of files one after another, on the main thread, and rejects at the first failure. Same options as `compress`, with an extended progress callback that includes `fileIndex`, `totalFiles`, and `overallProgress`. Kept as it is, so existing code keeps working.
 
 ### `createCompressor(defaults?)`
 
@@ -570,7 +588,7 @@ Compresso itself needs nothing beyond `script-src 'self'`. The one exception is 
 - **`img-src` needs `blob:`** if you render `result.url` directly in an `<img>` — it's an object URL, not an http(s) URL.
 - Using the CDN build (`<script src="https://unpkg.com/compresso.js/...">`) instead of installing from npm? Add `unpkg.com` to `script-src` too, or self-host the file to avoid a third-party origin in your policy.
 
-Everything else — the core compressor, `compress()`, `compressMultiple()` — is plain same-origin JS with no `eval`, no inline scripts, and no network requests, so it needs no CSP allowances beyond your app's own bundle.
+Everything else — the core compressor, `compress()`, `compressMany()` — is plain same-origin JS with no `eval`, no inline scripts, and no network requests, so it needs no CSP allowances beyond your app's own bundle.
 
 Example policy covering both the pool and HEIC input:
 
@@ -606,9 +624,9 @@ It's almost always a missing `'unsafe-eval'` in `script-src` or `blob:` in `work
 
 ## How It Works
 
-Compresso's 5 KB core uses the browser's native Canvas API — no WASM, no heavy codecs, no server round-trips. (The one exception: HEIC/HEIF input on non-Safari browsers loads the optional `heic-to` decoder on demand.)
+Compresso's 7 KB core uses the browser's native Canvas API — no WASM, no heavy codecs, no server round-trips. (The one exception: HEIC/HEIF input on non-Safari browsers loads the optional `heic-to` decoder on demand.)
 
-1. **Load** — decode the image (an `<img>` element on the page, an `ImageBitmap` in a worker)
+1. **Load** — decode the image to an `ImageBitmap`, upright from its EXIF orientation, the same way on the page and in a worker (an `<img>` only for SVG, and in browsers too old to orient a bitmap); a truncated file is refused
 2. **Resize** — compute target dimensions (preserving aspect ratio), with step-down resizing for quality
 3. **Compress** — draw to `<canvas>`, export as the target format at the chosen quality
 4. **Fit** — with a max size, search for the highest quality that fits, and step the size down when none does; without one, keep the source when the encode isn't smaller
@@ -617,21 +635,39 @@ The result is a new `File` ready for upload, plus metadata about the optimizatio
 
 ## Why This Exists
 
-Every day, millions of people fail simple file uploads — government portals, banking apps, and healthcare systems reject documents over size limits, unsupported formats, or obscure requirements. Users are forced to figure out compression, conversion, and resizing themselves: tasks systems should handle transparently. Researchers call this **externalized processing**. Compresso eliminates it — drop it into any upload flow and images are optimized before they ever leave the browser.
+People fail simple file uploads every day: government portals, banking apps, and healthcare systems reject documents over size limits, unsupported formats, or obscure requirements. Users are left to figure out compression, conversion, and resizing themselves, tasks the system could handle for them. The research below calls this **externalized processing**. Compresso takes that work back: drop it into any upload flow and images are optimized before they ever leave the browser.
 
-For a government document system handling **100,000 submissions/month**:
-
-| Metric | Without | With Compresso |
-|--------|---------|----------------|
-| Avg. file size | 4.2 MB | 0.4 MB |
-| Monthly bandwidth | 420 GB | 40 GB |
-| Upload failures | ~15% | ~0% |
+What that can save, as a worked example rather than a measurement: a portal that takes **100,000 photos a month** at an assumed 4 MB each receives about 400 GB. Asking Compresso for `maxSizeMB: 0.4` cuts that to at most about 40 GB, and every file arrives under a 0.4 MB limit unless `missedTarget` says it could not. Real savings depend on your users' photos, so measure them with `result.savings`.
 
 This project is grounded in research on cognitive distance and externalized processing in document-submission systems (*Izaias Cavalcanti*). See the [research](https://github.com/iziuqo/compresso/blob/main/_articles/%5BIzaias%5D%20Cognitive%20Distance%20in%20Document%20Submission%20Systems.pdf).
+
+## Behind Compresso
+
+Compresso is designed and built by [Izaias Cavalcanti](https://portfolio.izaias.xyz/work/compresso), from the research that started it to this library and the free apps on iPhone and Android. Every app runs on compresso.js, so the photos in the film below were made lighter by the code in this repo.
+
+<!-- The 31-second launch film from Product Hunt. GitHub can't embed YouTube, so the poster links to it. -->
+<p align="center">
+  <a href="https://youtu.be/MeIz7RAZlbc">
+    <img src=".github/assets/launch-film.jpg" alt="Watch the 31-second Compresso launch film on YouTube" width="800" />
+  </a>
+</p>
+
+If you'd like the longer story, it lives in two places:
+
+- **[The case study](https://portfolio.izaias.xyz/work/compresso)** follows a photo a government form refused all the way to a library and three apps, with the decisions that mattered most along the way.
+- **[The design file on Figma Community](https://www.figma.com/community/file/1711939185360317203)** holds the user flows, every screen in light and dark, the design system and four clickable prototypes. You're welcome to duplicate it.
+
+The research behind it grew into part of Izaias's book, [*From Cognitive Load to Cognitive Distance*](https://book.izaias.xyz). If people using your product ever meet a “File too large” of their own, Izaias is always glad to [hear about it](https://portfolio.izaias.xyz/contact).
 
 ## Contributing
 
 Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) and the [good first issues](https://github.com/iziuqo/compresso/issues). Bug reports, framework recipes, and benchmark additions are all appreciated.
+
+## Support
+
+compresso.js is free and MIT licensed. If it saves you time, you can
+[sponsor Izaias on GitHub](https://github.com/sponsors/iziuqo), once or
+monthly. Thank you.
 
 ## License
 

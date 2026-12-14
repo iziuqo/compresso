@@ -1,8 +1,14 @@
-import { compress as compressOne, DEFAULT_MAX_INPUT_PIXELS } from './compress.js';
+import { compressBatch, oneAtATime } from './batch.js';
+import { compress as compressOne } from './compress.js';
 import { decodeHeicToBitmap } from './heic.js';
+import { errorData, fail, fromData } from './errors.js';
+import { abortError } from './host.js';
 import { ensureCapabilities } from './platform.js';
+import { normalizeOptions } from './options.js';
 import { probeDimensions } from './probe.js';
 import { detectFormat, resultFile } from './utils.js';
+
+export { CompressoError } from './errors.js';
 
 /**
  * A fixed pool of compression workers, for running many compressions in
@@ -33,8 +39,6 @@ const PIXELS_PER_BYTE = 6;
 const MAX_TIMER_MS = 2 ** 31 - 1;
 /** Replacements for workers that crash one after another, before the pool gives up on workers. */
 const MAX_CRASH_REPLACEMENTS = 2;
-const DEFAULT_WORKER_URL = new URL('./worker.js', import.meta.url);
-const PARAM_KEYS = ['quality', 'format', 'maxWidth', 'maxHeight', 'maxSizeMB', 'maxInputPixels', 'backgroundColor'];
 
 export function isPoolSupported() {
   return typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined';
@@ -42,51 +46,43 @@ export function isPoolSupported() {
 
 /**
  * Memory-bound, not CPU-bound: every busy worker can be holding a decoded
- * ~12 MP bitmap. `navigator.deviceMemory` (Chromium-family only, coarse GB
- * buckets) refines the core-count-based cap where it's available; where it
- * isn't (Safari, Firefox), the core-based cap alone is the — imperfect,
- * documented — answer. A host targeting known low-RAM, high-core-count
- * hardware should pass an explicit, lower `size`.
+ * ~12 MP bitmap, about 48 MB. `navigator.deviceMemory` (Chromium-family
+ * only, coarse GB buckets) caps it at 4 on a device with 4 GB or less.
+ * Where it is missing (Safari, Firefox), a touch-first device, with more
+ * than one touch point and a coarse primary pointer, is taken for a phone
+ * and gets 2 (PERF-10): iOS Safari ends a tab long before the phone's RAM
+ * runs out, and reports neither its memory nor its model. A laptop with a
+ * touchscreen has a fine primary pointer, so it keeps its cores; an iPad
+ * without a trackpad counts as a phone, which costs it speed, not safety.
+ * No user-agent sniffing. In a worker, `navigator` has no `maxTouchPoints`,
+ * so `matchMedia` (page only) is never reached. A host that knows its
+ * hardware better should pass an explicit `size`.
  */
 export function defaultPoolSize() {
   const nav = typeof navigator === 'undefined' ? {} : navigator;
   const cores = Math.max(1, Math.min(nav.hardwareConcurrency || 4, 8));
   const mem = nav.deviceMemory;
-  return mem && mem <= 4 ? Math.min(cores, 4) : cores;
+  const phone = !mem && nav.maxTouchPoints > 1 && matchMedia('(pointer:coarse)').matches;
+  return Math.min(cores, phone ? 2 : mem <= 4 ? 4 : 8);
 }
 
 // `heicToUrl` is still accepted and does nothing: workers no longer load the codec.
 export function createPool({ size, workerUrl, maxQueueLength = Infinity, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
-  const pool = (reason) => createWorkerPool(
-    reason ? 0 : size ?? defaultPoolSize(),
-    workerUrl ?? DEFAULT_WORKER_URL,
-    maxQueueLength,
-    timeoutMs,
-    reason
-  );
-  if (!isPoolSupported()) return pool('workers-unsupported');
+  const pool = (reason, url) => createWorkerPool(reason ? 0 : size ?? defaultPoolSize(), url, maxQueueLength, timeoutMs, reason);
+  if (!isPoolSupported()) return pool('workers-unsupported', null);
   try {
-    return pool(null);
+    // Resolved here, never at import (PKG-03): a bundle without
+    // `import.meta.url` (an esbuild IIFE) makes this throw, and importing the
+    // pool must still work there, in Node, Bun and Deno. Keep the literal
+    // `new URL('./worker.js', import.meta.url)`: bundlers find the worker by it.
+    return pool(null, workerUrl ?? new URL('./worker.js', import.meta.url));
   } catch {
     // Most likely a CSP blocking worker construction (see README's "Batch &
-    // Workers" section) — a restricted host still gets correct, serial
-    // behavior instead of an uncaught throw.
-    return pool('worker-blocked');
+    // Workers" section), or no `import.meta.url` to find the worker by — a
+    // restricted host still gets correct, serial behavior instead of an
+    // uncaught throw.
+    return pool('worker-blocked', null);
   }
-}
-
-/** Aggregate per-file progress into a `compressMultiple`-shaped batch event. */
-function wrapProgress(total, onProgress) {
-  const progressByIndex = new Array(total).fill(0);
-  return (fileIndex, progress, stage) => {
-    progressByIndex[fileIndex] = progress;
-    const overallProgress = progressByIndex.reduce((sum, p) => sum + p, 0) / total;
-    onProgress?.({ progress, stage, fileIndex, totalFiles: total, overallProgress });
-  };
-}
-
-function poolError(message, kind) {
-  return Object.assign(new Error(message), { kind });
 }
 
 /**
@@ -104,6 +100,9 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
   // `reason`: why the pool runs on the main thread, given up on workers or
   // never had them; null while it uses them.
   let crashesInARow = 0;
+  // Set by destroy(), for good: a job that was waiting then is cancelled, and
+  // a later compress() rejects at once instead of waiting on a dead pool.
+  let destroyed = false;
   const queue = [];
   const slots = [];
 
@@ -114,8 +113,8 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
     // native crash (onerror) or an undeserializable message (onmessageerror,
     // e.g. a worker that died mid-postMessage). Both are treated as fatal to
     // that worker — see crash.
-    worker.onerror = () => crash(slotFor(worker), 'Worker crashed unexpectedly');
-    worker.onmessageerror = () => crash(slotFor(worker), 'Worker sent an unreadable message');
+    worker.onerror = () => crash(slotFor(worker), 'crashed unexpectedly');
+    worker.onmessageerror = () => crash(slotFor(worker), 'sent an unreadable message');
     return worker;
   }
 
@@ -134,13 +133,14 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
   }
 
   /**
-   * Run a job on the main thread once the pool has given up on workers. Jobs
-   * run one at a time, as in the fallback pool: each holds a decoded bitmap,
-   * and a batch all at once could run the tab out of memory.
+   * Run a job on the main thread once the pool has given up on workers, one
+   * at a time, as in the fallback pool. One still waiting its turn when the
+   * pool is destroyed is cancelled.
    */
-  let mainThread = Promise.resolve();
-  const onMainThread = (file, options) =>
-    (mainThread = mainThread.catch(() => {}).then(() => compressOne(file, options)));
+  const onMainThread = oneAtATime((file, options) => {
+    if (destroyed) throw abortError();
+    return compressOne(file, options);
+  });
 
   function receive(worker, msg) {
     const slot = slotFor(worker);
@@ -149,8 +149,8 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
     if (msg.type === 'ready') return void (slot.ready = true);
     // Guards against a late message from a just-cancelled or just-timed-out
     // job being misattributed to whatever new job this worker slot picks up
-    // next. Load-bearing, not incidental — preserved exactly from the
-    // reference implementation (see the plan's §3.1/§4.6).
+    // next. Load-bearing, not incidental: without it, a cancelled job's
+    // late result would settle the next job with the wrong image.
     if (!slot?.task || slot.task.id !== msg.id) return;
 
     // The worker can't read this HEIC natively: decode it here, with the
@@ -161,7 +161,7 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
       watch(slot, slots.length);
       return void decodeHeicToBitmap(msg.blob).then(
         (image) => worker.postMessage({ type: 'heic-decoded', id: msg.id, image }, [image]),
-        (err) => worker.postMessage({ type: 'heic-decoded', id: msg.id, message: err.message })
+        (err) => worker.postMessage({ type: 'heic-decoded', id: msg.id, error: errorData(err) })
       );
     }
     if (msg.type === 'progress') {
@@ -175,7 +175,7 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
     slot.task = null;
     crashesInARow = 0;
     if (msg.type === 'done') task.resolve(toResult(task.file, msg.result));
-    else task.reject(poolError(msg.message, msg.kind));
+    else task.reject(fromData(msg.error));
     pump();
   }
 
@@ -186,10 +186,10 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
     slot.worker.terminate();
   }
 
-  /** Crash or timeout: reject the in-flight job (if any), replace the worker. */
-  function failSlot(slot, kind, message) {
+  /** Crash or timeout: reject the in-flight job (if any) with `error`, replace the worker. */
+  function failSlot(slot, error) {
     if (!slot) return; // already replaced/cleared by a concurrent failure or destroy()
-    slot.task?.reject(poolError(message, kind));
+    slot.task?.reject(error);
     retire(slot);
     slot.task = null;
     slot.ready = false;
@@ -205,11 +205,12 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
    * A worker that crashes after loading rejects its own job and is
    * replaced, but only MAX_CRASH_REPLACEMENTS times in a row.
    */
-  function crash(slot, message) {
+  function crash(slot, what) {
     if (!slot) return;
     if (!slot.ready) return giveUp('worker-failed-to-load');
-    if (crashesInARow++ < MAX_CRASH_REPLACEMENTS) return failSlot(slot, 'generic', message);
-    slot.task?.reject(poolError(message, 'generic'));
+    const error = fail('worker-crashed', `Worker ${what}`);
+    if (crashesInARow++ < MAX_CRASH_REPLACEMENTS) return failSlot(slot, error);
+    slot.task?.reject(error);
     slot.task = null;
     giveUp('worker-crashed-repeatedly');
   }
@@ -230,7 +231,7 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
   function watch(slot, turns = 1) {
     clearTimeout(slot.timeoutHandle);
     if (timeoutMs !== Infinity) {
-      slot.timeoutHandle = setTimeout(() => failSlot(slot, 'timeout', 'Compression timed out'), Math.min(timeoutMs * slot.task.scale * turns, MAX_TIMER_MS));
+      slot.timeoutHandle = setTimeout(() => failSlot(slot, fail('timeout', 'Compression timed out')), Math.min(timeoutMs * slot.task.scale * turns, MAX_TIMER_MS));
     }
   }
 
@@ -240,16 +241,16 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
       const task = queue.shift();
       slot.task = task;
       watch(slot);
-      slot.worker.postMessage({
-        type: 'run', id: task.id, file: task.file, params: paramsFor(task.options), caps,
-      });
+      // The options a worker can be sent: a signal and a callback can't cross.
+      const { signal, onProgress, ...params } = task.options;
+      slot.worker.postMessage({ type: 'run', id: task.id, file: task.file, params, caps });
     }
   }
 
   function run(id, file, options) {
     return new Promise((resolve, reject) => {
       if (queue.length >= maxQueueLength) {
-        reject(poolError('Pool queue is full', 'queue-full'));
+        reject(fail('queue-full', 'Pool queue is full'));
         return;
       }
       const task = { id, file, options, scale: silenceScale(file?.size * PIXELS_PER_BYTE, options), resolve, reject };
@@ -272,28 +273,32 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
    * the stale-message guard in `receive()` above: if the worker's aborted
    * job does eventually post something, its `id` will no longer match
    * whatever this slot has moved on to, and it's discarded.
+   *
+   * @deprecated Pass an AbortSignal as `signal` instead: the pool never
+   * hands a caller a job's id, and a signal also stops a main-thread job.
    */
-  function cancel(id) {
+  function cancel(id, signal) {
     const i = queue.findIndex((t) => t.id === id);
     if (i >= 0) {
       const [task] = queue.splice(i, 1);
-      task.reject(poolError('Compression cancelled', 'aborted'));
+      task.reject(abortError(signal));
       return;
     }
     const slot = slots.find((s) => s.task?.id === id);
     if (!slot) return;
     slot.worker.postMessage({ type: 'abort', id });
     clearTimeout(slot.timeoutHandle);
-    slot.task.reject(poolError('Compression cancelled', 'aborted'));
+    slot.task.reject(abortError(signal));
     slot.task = null;
     pump();
   }
 
   function destroy() {
-    for (const task of queue.splice(0)) task.reject(poolError('Compression cancelled', 'aborted'));
+    destroyed = true;
+    for (const task of queue.splice(0)) task.reject(abortError());
     for (const slot of slots) {
       retire(slot);
-      slot.task?.reject(poolError('Compression cancelled', 'aborted'));
+      slot.task?.reject(abortError());
     }
     slots.length = 0;
   }
@@ -305,16 +310,23 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
     };
   }
 
-  // `{ ...options }`: a copy, taken at the call, so a caller that reuses its
-  // options object can't change a job that is still waiting.
-  async function compress(file, { ...options } = {}) {
-    caps ??= await (capsPromise ??= ensureCapabilities());
+  // Read once, at the call, as compress() reads them (RFC 0002): a copy, so a
+  // caller that reuses its options object can't change a job still waiting,
+  // and a value that would break the output rejects here, before any work.
+  async function compress(file, options) {
+    if (destroyed) throw fail('destroyed', 'Pool was destroyed');
+    options = normalizeOptions(options);
+    // Plain checks, not `??=`: Chrome 81 and Firefox 74 can't parse ES2021.
+    if (caps == null) caps = await (capsPromise || (capsPromise = ensureCapabilities()));
+    // destroy() came while this call waited for caps, as in a React
+    // StrictMode mount, which destroys the first pool at once.
+    if (destroyed) throw abortError();
     // SVG too: a worker can't decode it, and the main thread returns it as it is.
     if (reason || detectFormat(file || '') === 'svg') return onMainThread(file, options);
-    if (options.signal?.aborted) throw poolError('Compression cancelled', 'aborted');
+    if (options.signal?.aborted) throw abortError(options.signal);
 
     const id = `job-${++seq}`;
-    const onAbort = () => cancel(id);
+    const onAbort = () => cancel(id, options.signal);
     options.signal?.addEventListener('abort', onAbort, { once: true });
     try {
       return await run(id, file, options);
@@ -323,13 +335,7 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
     }
   }
 
-  async function compressMany(files, options = {}, onProgress) {
-    if (!Array.isArray(files)) throw new TypeError('compressMany() expects an array of files');
-    const report = wrapProgress(files.length, onProgress);
-    return Promise.allSettled(
-      files.map((file, i) => compress(file, { ...options, onProgress: (e) => report(i, e.progress, e.stage) }))
-    );
-  }
+  const compressMany = (files, options, onProgress) => compressBatch(files, options, onProgress, compress);
 
   return { compress, compressMany, cancel, destroy, stats };
 }
@@ -341,13 +347,7 @@ function createWorkerPool(size, workerUrl, maxQueueLength, timeoutMs, reason) {
  * a crafted header can't stretch the watchdog to hours.
  */
 const silenceScale = (pixels, options) =>
-  Math.max(1, Math.min(pixels, options.maxInputPixels ?? DEFAULT_MAX_INPUT_PIXELS) / PIXELS_PER_TIMEOUT || 1);
-
-function paramsFor(options) {
-  const params = {};
-  for (const key of PARAM_KEYS) if (options[key] !== undefined) params[key] = options[key];
-  return params;
-}
+  Math.max(1, Math.min(pixels, options.maxInputPixels) / PIXELS_PER_TIMEOUT || 1);
 
 /**
  * worker.js deliberately omits `url`/`file` from its `done` message (a

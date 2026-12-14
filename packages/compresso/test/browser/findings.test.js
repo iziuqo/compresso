@@ -1,12 +1,13 @@
 /**
  * One test per confirmed finding, written as the behaviour the fix must
- * deliver (see the quality plan's pull request rows). While a finding still
+ * deliver, until the pull request that fixes it lands. While a finding still
  * reproduces, its case is listed in test/support/known-failures.js and must
  * fail the known way; the fixing pull request deletes the entry.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { compress } from '../../src/compress.js';
-import { getBestFormat, isFormatSupported, __resetCapabilities, __setCapabilities } from '../../src/index.js';
+import { getBestFormat, isFormatSupported } from '../../src/index.js';
+import * as platform from '../../src/platform.js';
 import { createPool } from '../../src/pool.js';
 import { fixture, generatedImage, fileFrom } from './support/fixtures.js';
 import { expectHonestResult } from './support/honest.js';
@@ -58,7 +59,16 @@ function bmp(size = 64) {
   return new File([buffer], 'photo.bmp', { type: 'image/bmp' });
 }
 
-afterEach(() => __resetCapabilities());
+/**
+ * The capability hooks are internal: src/platform.js has them and no entry
+ * exports them. The dist project runs this file against the shipped bundle,
+ * so there they are missing, and the tests that force or re-run the encoder
+ * probe run against src/ only (the `browser` project).
+ */
+const { __setCapabilities: setCapabilities, __resetCapabilities: resetCapabilities = () => {} } = platform;
+const hasCapabilityHooks = typeof setCapabilities === 'function';
+
+afterEach(() => resetCapabilities());
 
 describe('correctness findings', () => {
   itTracked('COR-01/webp-past-16383', 'WebP output taller than 16,383 px reports the size it really has', async () => {
@@ -74,30 +84,71 @@ describe('correctness findings', () => {
     await expectHonestResult(result, source);
   });
 
-  describe('COR-03: an explicit undefined option behaves like an omitted one', () => {
-    // `base` makes the default observable: Chromium's default WebP quality
-    // happens to equal the library's, so `quality` is compared as JPEG.
-    const same = async (option, base = {}) => {
-      const source = await fixture('photo.jpg');
-      const plain = await compress(source, base);
-      const result = await compress(source, { ...base, [option]: undefined });
-      expect([result.format, result.compressedSize], `COR-03 ${option}`).toEqual([plain.format, plain.compressedSize]);
-    };
-    itTracked('COR-03/format', '{ format: undefined }', () => same('format'));
-    itTracked('COR-03/quality', '{ quality: undefined }', () => same('quality', { format: 'jpeg' }));
-    itTracked('COR-03/maxSizeMB', '{ maxSizeMB: undefined }', () => same('maxSizeMB'));
-    itTracked('COR-03/maxWidth', '{ maxWidth: undefined }', () => same('maxWidth'));
-    itTracked('COR-03/backgroundColor', '{ backgroundColor: undefined } still fills transparency white', async () => {
-      const source = await fileFrom(transparentUrl, 'transparent.png', 'image/png');
-      const plain = await compress(source, { format: 'jpeg' });
-      const result = await compress(source, { format: 'jpeg', backgroundColor: undefined });
-      expect(await bytesOf(result.blob), 'COR-03 backgroundColor').toEqual(await bytesOf(plain.blob));
+  // The six cases, on compress() and through the pool's workers, with
+  // `undefined` and with `null` (RFC 0002).
+  for (const path of ['compress', 'pool']) {
+    for (const empty of [undefined, null]) {
+      describe(`COR-03: an explicit ${empty} option behaves like an omitted one (${path})`, () => {
+        let pool;
+        afterEach(() => {
+          pool?.destroy();
+          pool = null;
+        });
+        const run = (source, options) => {
+          if (path === 'compress') return compress(source, options);
+          pool ??= createPool({ size: 1 });
+          return pool.compress(source, options);
+        };
+        // `base` makes the default observable: Chromium's default WebP quality
+        // happens to equal the library's, so `quality` is compared as JPEG.
+        const same = async (option, base = {}) => {
+          const source = await fixture('photo.jpg');
+          const plain = await run(source, base);
+          const result = await run(source, { ...base, [option]: empty });
+          expect([result.format, result.compressedSize, result.width], `COR-03 ${option}`).toEqual([plain.format, plain.compressedSize, plain.width]);
+        };
+        it(`{ format: ${empty} }`, () => same('format'));
+        it(`{ quality: ${empty} }`, () => same('quality', { format: 'jpeg' }));
+        it(`{ maxSizeMB: ${empty} }`, () => same('maxSizeMB'));
+        it(`{ maxWidth: ${empty} }`, () => same('maxWidth'));
+        it(`{ backgroundColor: ${empty} } still fills transparency white`, async () => {
+          const source = await fileFrom(transparentUrl, 'transparent.png', 'image/png');
+          const plain = await run(source, { format: 'jpeg' });
+          const result = await run(source, { format: 'jpeg', backgroundColor: empty });
+          expect(await bytesOf(result.blob), 'COR-03 backgroundColor').toEqual(await bytesOf(plain.blob));
+        });
+        it(`{ maxInputPixels: ${empty} } keeps the pixel-flood guard on`, async () => {
+          const error = await settled(run(await fixture('pixel-flood.png'), { maxInputPixels: empty }));
+          expect(error?.kind, 'COR-03 maxInputPixels').toBe('too-large');
+        });
+      });
+    }
+
+    it(`API-03: a value that would break the output rejects with a TypeError naming it (${path})`, async () => {
+      const pool = path === 'pool' ? createPool({ size: 1 }) : null;
+      try {
+        const source = await fixture('sample.jpg');
+        const run = (options) => settled(pool ? pool.compress(source, options) : compress(source, options));
+        for (const [options, message] of [
+          [{ maxWidth: 0 }, 'maxWidth must be above 0, got 0'],
+          [{ maxHeight: -1 }, 'maxHeight must be above 0, got -1'],
+          [{ maxInputPixels: NaN }, 'maxInputPixels must be above 0, got NaN'],
+          [{ quality: 'high' }, 'quality must be from 0 to 1, got high'],
+          [{ format: 42 }, "format must be 'auto' or a format name, got 42"],
+        ]) {
+          const error = await run(options);
+          expect(error, JSON.stringify(options)).toBeInstanceOf(TypeError);
+          expect(error).toMatchObject({ code: 'invalid-option', message: `${message} (https://compresso.izaias.xyz/docs/errors#invalid-option)` });
+        }
+        // Clamped or ignored today, so still working in 1.x (RFC 0002's 2.0 list).
+        for (const options of [{ quality: 80 }, { maxSizeMB: 0 }, { maxWidth: '32' }]) {
+          expect((await run(options)).compressedSize, JSON.stringify(options)).toBeGreaterThan(0);
+        }
+      } finally {
+        pool?.destroy();
+      }
     });
-    itTracked('COR-03/maxInputPixels', '{ maxInputPixels: undefined } keeps the pixel-flood guard on', async () => {
-      const error = await settled(compress(await fixture('pixel-flood.png'), { maxInputPixels: undefined }));
-      expect(error?.kind, 'COR-03 maxInputPixels').toBe('too-large');
-    });
-  });
+  }
 
   // Each GPS fixture takes one path: re-encoded, or kept because no encode beats it.
   for (const [file, kept] of [['photo-gps.jpg', false], ['photo-gps-compact.jpg', true], ['photo-gps.webp', true]]) {
@@ -121,10 +172,30 @@ describe('correctness findings', () => {
     await expectHonestResult(await compress(source, { format: 'jpeg', maxWidth: 60 }), source);
   });
 
-  itTracked('COR-07/truncated-main-thread', 'a truncated JPEG is rejected on the main thread, as in the pool', async () => {
-    const outcome = await settled(compress(await fixture('photo-truncated.jpg')));
-    expect(outcome, 'COR-07 a truncated JPEG must reject').toBeInstanceOf(Error);
+  it('COR-07: a truncated JPEG is rejected on the main thread and in the pool, never drawn half blank', async () => {
+    const source = await fixture('photo-truncated.jpg');
+    const pool = createPool({ size: 1 });
+    try {
+      const [main, worker] = [await settled(compress(source)), await settled(pool.compress(source))];
+      expect(main, 'COR-07 the main thread rejects it as undecodable').toMatchObject({ kind: 'decode' });
+      expect(worker, 'COR-07 the pool rejects it as undecodable').toMatchObject({ kind: 'decode', message: main.message });
+    } finally {
+      pool.destroy();
+    }
   });
+
+  it('API-06, PERF-09: a 12 MP photo resized to 2048 px gives the same bytes on the main thread and in the pool', async () => {
+    const source = await generatedImage(4000, 3000);
+    const options = { format: 'jpeg', maxWidth: 2048, maxHeight: 2048 };
+    const pool = createPool({ size: 1 });
+    try {
+      const [main, worker] = [await compress(source, options), await pool.compress(source, options)];
+      expect([main.width, main.height]).toEqual([2048, 1536]);
+      expect(sameBytes(await bytesOf(main.blob), await bytesOf(worker.blob)), 'API-06 one decoder, one result').toBe(true);
+    } finally {
+      pool.destroy();
+    }
+  }, 60000);
 
   itTracked('COR-08/pool-abort-name', 'a pool cancel is an AbortError, as from compress()', async () => {
     const pool = createPool({ size: 1 });
@@ -214,21 +285,21 @@ describe('correctness findings', () => {
     }
   });
 
-  describe('the JPEG fallback cap (no WebP or AVIF encoder)', () => {
+  describe.runIf(hasCapabilityHooks)('the JPEG fallback cap (no WebP or AVIF encoder)', () => {
     it('still caps an ordinary 4000 × 3000 photo at 2048 × 1536', async () => {
-      __setCapabilities({ avif: false, webp: false });
+      setCapabilities({ avif: false, webp: false });
       const result = await compress(await generatedImage(4000, 3000));
       expect([result.width, result.height]).toEqual([2048, 1536]);
     });
 
     itTracked('COR-18/long-screenshot', 'keeps an 800 × 20000 screenshot 720 px wide', async () => {
-      __setCapabilities({ avif: false, webp: false });
+      setCapabilities({ avif: false, webp: false });
       const result = await compress(await generatedImage(800, 20000));
       expect([result.width, result.height], 'COR-18 size').toEqual([720, 18000]);
     }, 60000);
 
     it('never lifts the long edge past 23040, so a 600 × 24000 strip comes back 576 × 23040', async () => {
-      __setCapabilities({ avif: false, webp: false });
+      setCapabilities({ avif: false, webp: false });
       const result = await compress(await generatedImage(600, 24000));
       expect([result.width, result.height]).toEqual([576, 23040]);
     }, 60000);
@@ -249,54 +320,57 @@ describe('compatibility findings', () => {
       return (await real(low)) && (await real(high)) && low.size < high.size;
     };
     const expected = { avif: await encodes('avif'), webp: await encodes('webp') };
-    __resetCapabilities();
+    resetCapabilities();
     expect({ avif: isFormatSupported('avif'), webp: isFormatSupported('webp') }).toEqual(expected);
   });
 
   // Engines with a real lossy WebP encoder keep it. WebKit's answer is the test above's.
   it.runIf(['chromium', 'firefox'].includes(server.browser))('keeps WebP in Chromium and Firefox (CMP-16)', () => {
-    __resetCapabilities();
+    resetCapabilities();
     expect(getBestFormat()).toBe('webp');
   });
 
-  it('proves once per session, in under 20 ms', () => {
-    const proto = HTMLCanvasElement.prototype;
-    const { toDataURL } = proto;
-    let encodes = 0;
-    proto.toDataURL = function (...args) { encodes++; return toDataURL.apply(this, args); };
-    try {
-      __resetCapabilities();
-      const started = performance.now();
-      getBestFormat();
-      const ms = performance.now() - started;
-      const first = encodes;
-      getBestFormat();
-      isFormatSupported('webp');
-      expect(first, 'two qualities for each of AVIF and WebP').toBe(4);
-      expect(encodes, 'no encode after the first answer').toBe(first);
-      expect(ms).toBeLessThan(20);
-    } finally {
-      proto.toDataURL = toDataURL;
-    }
-  });
+  // Each re-runs the probe, which only the hooks can make forget its answer.
+  describe.runIf(hasCapabilityHooks)('the probe, run again', () => {
+    it('proves once per session, in under 20 ms', () => {
+      const proto = HTMLCanvasElement.prototype;
+      const { toDataURL } = proto;
+      let encodes = 0;
+      proto.toDataURL = function (...args) { encodes++; return toDataURL.apply(this, args); };
+      try {
+        resetCapabilities();
+        const started = performance.now();
+        getBestFormat();
+        const ms = performance.now() - started;
+        const first = encodes;
+        getBestFormat();
+        isFormatSupported('webp');
+        expect(first, 'two qualities for each of AVIF and WebP').toBe(4);
+        expect(encodes, 'no encode after the first answer').toBe(first);
+        expect(ms).toBeLessThan(20);
+      } finally {
+        proto.toDataURL = toDataURL;
+      }
+    });
 
-  itTracked('CMP-16/fake-avif-label', 'an encoder that only labels its output AVIF is not believed', async () => {
-    const png = await new Promise((resolve) => Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).toBlob(resolve, 'image/png'));
-    const proto = HTMLCanvasElement.prototype;
-    const { toDataURL, toBlob } = proto;
-    proto.toDataURL = function (type, ...rest) {
-      return type === 'image/avif' ? toDataURL.call(this, 'image/png', ...rest).replace('image/png', 'image/avif') : toDataURL.call(this, type, ...rest);
-    };
-    proto.toBlob = function (callback, type, ...rest) {
-      if (type !== 'image/avif') return toBlob.call(this, callback, type, ...rest);
-      setTimeout(() => callback(new Blob([png], { type: 'image/avif' })));
-    };
-    try {
-      __resetCapabilities();
-      expect(getBestFormat(), 'CMP-16 a mislabelled encoder').not.toBe('avif');
-    } finally {
-      Object.assign(proto, { toDataURL, toBlob });
-    }
+    itTracked('CMP-16/fake-avif-label', 'an encoder that only labels its output AVIF is not believed', async () => {
+      const png = await new Promise((resolve) => Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).toBlob(resolve, 'image/png'));
+      const proto = HTMLCanvasElement.prototype;
+      const { toDataURL, toBlob } = proto;
+      proto.toDataURL = function (type, ...rest) {
+        return type === 'image/avif' ? toDataURL.call(this, 'image/png', ...rest).replace('image/png', 'image/avif') : toDataURL.call(this, type, ...rest);
+      };
+      proto.toBlob = function (callback, type, ...rest) {
+        if (type !== 'image/avif') return toBlob.call(this, callback, type, ...rest);
+        setTimeout(() => callback(new Blob([png], { type: 'image/avif' })));
+      };
+      try {
+        resetCapabilities();
+        expect(getBestFormat(), 'CMP-16 a mislabelled encoder').not.toBe('avif');
+      } finally {
+        Object.assign(proto, { toDataURL, toBlob });
+      }
+    });
   });
 
   itTracked('CMP-17/decoded-smaller', 'a photo the browser decodes smaller still reports its real original size', async () => {

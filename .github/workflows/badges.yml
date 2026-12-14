@@ -1,0 +1,89 @@
+# Refreshes the README badges once a day and serves them from this repository,
+# so they always load.
+#
+# Why: GitHub shows README images through its image proxy (camo), which gives
+# up after about 4 seconds. Live shields.io badges for npm and GitHub data are
+# often slower than that, and the bundlephobia size badge is often rate limited,
+# so the README showed broken images. This workflow fetches each badge here,
+# where a slow answer is fine, checks it, and pushes it to the `badges` branch.
+# Both READMEs (GitHub and npm) load the files from
+# https://raw.githubusercontent.com/iziuqo/compresso/badges/<name>.svg.
+#
+# The `badges` branch holds one commit with the SVG files and nothing else; each
+# run replaces it, so it never grows. A badge that fails to fetch, or comes back
+# as a shields.io error badge, keeps its last good file.
+#
+# Run it by hand from the Actions tab ("README badges" > Run workflow) to
+# refresh right after a release.
+name: README badges
+
+on:
+  schedule:
+    - cron: '17 6 * * *' # daily, 06:17 UTC
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/badges.yml']
+
+permissions:
+  contents: write # push the `badges` branch; main is never touched
+
+concurrency:
+  group: badges
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Start from the last good badges
+        run: |
+          mkdir badges && cd badges
+          git init -q -b badges
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch -q --depth 1 origin badges && git checkout -q FETCH_HEAD -- . || echo "No badges branch yet: starting fresh."
+
+      # The size badge shows what users download: the gzipped main entry of the
+      # version on npm, the same file and measure as the `size:lib` budget.
+      - name: Measure the published main entry
+        id: size
+        run: |
+          npm pack compresso.js@latest --silent > /dev/null
+          tar -xzf compresso.js-*.tgz package/dist/compresso.mjs
+          bytes=$(gzip -9c package/dist/compresso.mjs | wc -c)
+          echo "label=$(awk -v b="$bytes" 'BEGIN { printf "%.1f%%20KB", b / 1024 }')" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch and check each badge
+        working-directory: badges
+        env:
+          SIZE: ${{ steps.size.outputs.label }}
+        run: |
+          # name of the file, then the shields.io path that draws it
+          while read -r name path; do
+            if curl -fsS --retry 4 --retry-all-errors --max-time 60 "https://img.shields.io${path}" -o "$name.new" \
+              && grep -q '^<svg' "$name.new" \
+              && ! grep -qiE 'rate limited|inaccessible|invalid|not found|timeout|unknown' "$name.new"; then
+              mv "$name.new" "$name.svg"
+              echo "updated $name"
+            else
+              rm -f "$name.new"
+              echo "::warning::kept the last good $name badge"
+            fi
+          done <<EOF
+          npm /npm/v/compresso.js?color=00a87e&label=npm
+          size /badge/min%2Bgzip-${SIZE}-0284c7
+          downloads /npm/dm/compresso.js?color=64748b&label=downloads
+          types /npm/types/compresso.js
+          license /badge/license-MIT-3ba55d
+          stars /github/stars/iziuqo/compresso?style=social
+          EOF
+
+      - name: Publish to the badges branch
+        working-directory: badges
+        run: |
+          ls *.svg > /dev/null # fail rather than publish an empty branch
+          git add -A
+          git -c user.name='github-actions[bot]' -c user.email='41898299+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "README badges, $(date -u +%F)"
+          git push -q --force origin HEAD:badges

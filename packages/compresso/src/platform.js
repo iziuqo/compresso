@@ -1,70 +1,81 @@
+import { fail } from './errors.js';
 import { isHeicSource, sniffHeicMagic } from './heic.js';
+import { isTruncated, readBytes, sniffFormat } from './probe.js';
+import { blobOf, isWorker } from './source.js';
 
 /**
  * Platform seam — the ONLY module that touches host I/O. The pipeline
  * (compress/resize/utils) depends on these primitives, never on `document`,
  * `Image`, or `canvas.toBlob` directly.
  *
- * Two backends, chosen by environment:
- *   • main thread — `new Image()` + `<canvas>` + `toBlob`
- *   • worker      — `createImageBitmap` + `OffscreenCanvas` + `convertToBlob`
+ * Both paths decode with `createImageBitmap`, so the same file gives the same
+ * pixels, and the same bytes, on the page and in a pool worker. They differ
+ * only in where they draw and encode:
+ *   • main thread — `<canvas>` + `toBlob`
+ *   • worker      — `OffscreenCanvas` + `convertToBlob`
  *
  * The worker backend is what lets a host run many compressions in parallel, off
  * the main thread. Nothing else in the library knows which backend is active.
  */
 
-/** True inside a Web Worker (no DOM), false on the main thread. */
-const isWorker = typeof document === 'undefined';
-
 /* ------------------------------------------------------------------ decode */
 
-function loadElement(source) {
+/** `<img>` decode: SVG on the page, and the page's fallback where `createImageBitmap` can't orient. */
+function loadElement(blob) {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    if (typeof source === 'string') {
-      img.crossOrigin = 'anonymous';
-      img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error('Failed to load image'));
-      img.src = source;
-    } else if (source instanceof Blob) {
-      const url = URL.createObjectURL(source);
-      img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
-      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Failed to load image')); };
-      img.src = url;
-    } else {
-      reject(new Error('Invalid source: expected a File, Blob or URL'));
-    }
+    const url = URL.createObjectURL(blob);
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = (event) => { URL.revokeObjectURL(url); reject(event); };
+    img.src = url;
   });
 }
 
 /**
- * Decode to an `ImageBitmap`. `imageOrientation: 'from-image'` is what keeps EXIF
- * rotation applied — `new Image()` does that for free, raw `createImageBitmap` on
- * older engines does not. Re-tried without the options bag on engines that reject
- * unknown members, where the default is already equivalent.
+ * Whether `createImageBitmap` can decode here with EXIF orientation applied.
+ * Learned once: an engine without it (older Safari), or one that doesn't know
+ * `imageOrientation: 'from-image'` and rejects it with a TypeError, sends the
+ * page to `<img>` from then on, which applies EXIF itself.
+ */
+let bitmaps = typeof createImageBitmap === 'function';
+
+/**
+ * What the page still hands to `<img>` when a bitmap decode fails, by sniffed
+ * format: bytes with no raster signature (SVG), which only a document can
+ * draw, and HEIC, which Safari's `<img>` decodes natively, sparing the WASM
+ * decoder.
+ */
+const ELEMENT_FORMATS = [null, 'heic'];
+
+/**
+ * Decode to an `ImageBitmap`, or on the page an `<img>` where bitmaps can't be
+ * oriented. A worker has no `<img>`, so there an engine that rejects the
+ * option gets a plain `createImageBitmap`, whose default is already
+ * equivalent. For every other format a bitmap's decode error is final:
+ * `<img>` would draw a broken file half blank (COR-07).
  */
 async function loadBitmap(blob) {
+  if (!isWorker && !bitmaps) return loadElement(blob);
   try {
     return await createImageBitmap(blob, { imageOrientation: 'from-image' });
   } catch (err) {
-    if (err instanceof TypeError) return createImageBitmap(blob);
-    throw err;
+    if (err instanceof TypeError) {
+      if (isWorker) return createImageBitmap(blob);
+      bitmaps = false;
+    } else if (isWorker || !ELEMENT_FORMATS.includes(await sniffFormat(blob))) throw err;
+    return loadElement(blob);
   }
 }
 
 /**
- * `isHeicSource()` is deliberately permissive for one case — a Blob with neither a
- * MIME type nor a filename — so a typeless iPhone file still falls back to HEIC
- * decoding correctly. That same permissiveness would otherwise route ANY untyped,
- * unnamed blob into the WASM HEIC decoder on native-decode failure, not just
- * actually-HEIC-shaped ones. This adds a cheap magic-byte confirmation for exactly
- * that ambiguous case; a source with a real type or name that already matched
- * `isHeicSource()`'s stricter checks is trusted as before.
+ * Whether a source native decoding failed on goes to the HEIC decoder: its
+ * type or name says HEIC, or it has no type and its bytes do (a `ftyp` box
+ * with a HEIC brand). Windows and Android often hand over HEIC with an empty
+ * type and no telling name; any other untyped bytes stay out of the WASM
+ * decoder.
  */
 async function shouldDecodeHeic(source) {
-  if (!isHeicSource(source)) return false;
-  const ambiguous = source instanceof Blob && !source.type && !source.name;
-  return ambiguous ? sniffHeicMagic(source) : true;
+  return isHeicSource(source) || (source instanceof Blob && !source.type && sniffHeicMagic(source));
 }
 
 /**
@@ -72,14 +83,19 @@ async function shouldDecodeHeic(source) {
  * (free on Safari/iOS, the common path everywhere); only HEIC/HEIF sources fall
  * back to `decodeHeic`, which resolves to an `ImageBitmap`. Dimensions are
  * returned explicitly so the rest of the pipeline never reads `.naturalWidth`.
+ * A URL is fetched first on both paths, so a 404 says so on both (COR-17).
  */
 export async function decode(source, decodeHeic) {
-  const blob = isWorker && !(source instanceof Blob) ? await (await fetch(source)).blob() : source;
+  const blob = await blobOf(source);
+  // Checked from the bytes on both paths: Firefox and Safari decode a cut-off file half blank (COR-07).
+  if (await isTruncated(blob)) throw fail('decode-failed', 'Failed to decode image: the file is truncated');
   let image;
   try {
-    image = await (isWorker ? loadBitmap(blob) : loadElement(blob));
+    image = await loadBitmap(blob);
   } catch (err) {
-    if (!(await shouldDecodeHeic(blob))) throw err;
+    if (!(await shouldDecodeHeic(blob))) {
+      throw fail('decode-failed', 'Failed to load image', err);
+    }
     image = await decodeHeic(blob);
   }
   return { image, width: image.naturalWidth ?? image.width, height: image.naturalHeight ?? image.height };
@@ -98,15 +114,17 @@ export function createCanvas(width, height) {
   return { canvas, ctx };
 }
 
-/** Encode a canvas to a Blob. Handles both `HTMLCanvasElement` and `OffscreenCanvas`. */
+/**
+ * Encode a canvas to a Blob. Handles both `HTMLCanvasElement` and
+ * `OffscreenCanvas`, and fails the same way on both: a throw, or `toBlob`'s
+ * `null`, is `'encode-failed'`.
+ */
 export function encode(canvas, mimeType, quality) {
-  if (canvas.convertToBlob) return canvas.convertToBlob({ type: mimeType, quality });
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error(`Failed to encode image as ${mimeType}`))),
-      mimeType,
-      quality
-    );
+  return (canvas.convertToBlob
+    ? canvas.convertToBlob({ type: mimeType, quality })
+    : new Promise((resolve) => canvas.toBlob(resolve, mimeType, quality))
+  ).then((blob) => blob || Promise.reject()).catch((err) => {
+    throw fail('encode-failed', `Failed to encode image as ${mimeType}`, err);
   });
 }
 
@@ -146,11 +164,14 @@ const proves = (format, [low, high]) =>
 function canEncodeSync(format) {
   try {
     const canvas = paintProof(Object.assign(document.createElement('canvas'), { width: PROOF_EDGE, height: PROOF_EDGE }));
-    return proves(format, PROOF_QUALITIES.map((quality) => {
+    const results = PROOF_QUALITIES.map((quality) => {
       const url = canvas.toDataURL(`image/${format}`, quality);
       const data = url.indexOf(',') + 1;
       return { head: atob(url.slice(data, data + (HEAD_BYTES / 3) * 4)), size: url.length };
-    }));
+    });
+    // A zero-width canvas holds no pixels: nothing a probe draws outlives it.
+    canvas.width = 0;
+    return proves(format, results);
   } catch {
     return false;
   }
@@ -160,10 +181,12 @@ function canEncodeSync(format) {
 async function canEncodeAsync(format) {
   try {
     const canvas = paintProof(new OffscreenCanvas(PROOF_EDGE, PROOF_EDGE));
-    return proves(format, await Promise.all(PROOF_QUALITIES.map(async (quality) => {
+    const results = await Promise.all(PROOF_QUALITIES.map(async (quality) => {
       const blob = await canvas.convertToBlob({ type: `image/${format}`, quality });
-      return { head: String.fromCharCode(...new Uint8Array(await blob.slice(0, HEAD_BYTES).arrayBuffer())), size: blob.size };
-    })));
+      return { head: String.fromCharCode(...await readBytes(blob, HEAD_BYTES)), size: blob.size };
+    }));
+    canvas.width = 0;
+    return proves(format, results);
   } catch {
     return false;
   }
@@ -192,7 +215,11 @@ export async function ensureCapabilities() {
   });
 }
 
-/** Inject a known capability set (worker mode / tests) instead of probing. */
+/**
+ * Inject a known capability set instead of probing. Internal, never public
+ * API: the worker (worker.js) and the tests import these from this file; the
+ * package's entries don't export them.
+ */
 export function __setCapabilities(value) { caps = value; }
 /** Clear injected/memoized capabilities so the next call re-probes. */
 export function __resetCapabilities() { caps = undefined; }

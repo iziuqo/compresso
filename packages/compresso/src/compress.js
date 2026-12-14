@@ -3,32 +3,11 @@ import { decode, encode, ensureCapabilities } from './platform.js';
 import { calculateDimensions, renderToCanvas } from './resize.js';
 import { isAnimated, probeDimensions, sniffFormat } from './probe.js';
 import { planPhoto } from './plan.js';
+import { throwIfAborted } from './host.js';
 import { assertBrowserEnvironment } from './environment.js';
 import { decodeHeicToBitmap } from './heic.js';
-
-/**
- * Ceiling on decodable input resolution (width × height). A crafted file can
- * declare pixel dimensions that make the browser attempt an enormous allocation
- * from a tiny number of bytes — a "pixel flood," the image analogue of a
- * decompression bomb. Checked both before and after decode (see `compress()`):
- * before, cheaply, for JPEG/PNG/WebP; after, for every format, as the only guard
- * for HEIC/AVIF/URL sources and as defense-in-depth otherwise. 100 MP is roughly
- * 4× a 45 MP full-frame camera photo — generous enough that no real photo trips
- * it, bounded enough to cap worst-case decode memory. Pass `maxInputPixels:
- * Infinity` to disable.
- */
-export const DEFAULT_MAX_INPUT_PIXELS = 100_000_000;
-
-// The defaults compress() reads from `opts`. `maxWidth` and `maxHeight` are
-// read from the caller's own options, where unset differs from `Infinity`;
-// `signal` and `onProgress` are optional.
-const DEFAULTS = {
-  quality: 0.8,
-  format: 'auto',
-  maxSizeMB: Infinity,
-  maxInputPixels: DEFAULT_MAX_INPUT_PIXELS,
-  backgroundColor: '#ffffff',
-};
+import { normalizeOptions } from './options.js';
+import { fail } from './errors.js';
 
 /**
  * Default long-edge cap (px), applied only when auto-format selection falls back to
@@ -71,10 +50,24 @@ export const compress = (source, options) => compressWithHeicDecoder(decodeHeicT
  * passed in: `heic-to` on the page, a request to the page in a pool worker,
  * so the worker's own bundle never reaches the codec.
  */
-export async function compressWithHeicDecoder(decodeHeic, source, options = {}) {
+export async function compressWithHeicDecoder(decodeHeic, source, options) {
+  // The decoded bitmap is closed the moment the job ends, however it ends
+  // (CMP-07): left to the garbage collector, a batch's bitmaps pile up past
+  // what iOS Safari lets a page hold.
+  const job = {};
+  try {
+    return await pipeline(decodeHeic, source, options, job);
+  } finally {
+    job.image?.close?.();
+  }
+}
+
+/** One compression, start to finish; `job.image` holds what it decoded, for the caller to close. */
+async function pipeline(decodeHeic, source, options, job) {
   assertBrowserEnvironment();
 
-  const opts = { ...DEFAULTS, ...options };
+  // Checked before any work: a value that would break the output throws.
+  const opts = normalizeOptions(options);
   throwIfAborted(opts.signal);
 
   // Resolve encode capabilities before choosing a format. On the main thread this
@@ -105,35 +98,33 @@ export async function compressWithHeicDecoder(decodeHeic, source, options = {}) 
   const bgColor = mimeType === 'image/jpeg' ? opts.backgroundColor : null;
 
   report(opts, 0.1, 'loading');
-  if (source instanceof Blob) {
-    // Pre-decode: rejects a grossly oversized JPEG/PNG/WebP before the expensive
-    // decode call allocates anything. Scoped to Blob/File sources — probing a
-    // remote URL cheaply would need a ranged fetch not every server honors, so
-    // URL sources rely on the post-decode check below instead. A probe failure
-    // (unrecognized/truncated header) must never block an otherwise-valid file,
-    // so it falls through to the post-decode check rather than rejecting here.
-    const probed = await probeDimensions(source).catch(() => null);
-    if (probed && probed.width * probed.height > opts.maxInputPixels) {
-      throw tooLargeError();
-    }
-  }
-  const { image, width: originalWidth, height: originalHeight } = await decode(source, decodeHeic);
+  // Pre-decode: rejects a grossly oversized JPEG/PNG/WebP/GIF/BMP before the
+  // expensive decode call allocates anything. Scoped to Blob/File sources —
+  // probing a remote URL cheaply would need a ranged fetch not every server
+  // honors, so URL sources rely on the post-decode check below instead. A probe
+  // failure (unrecognized/truncated header) must never block an otherwise-valid
+  // file, so it falls through to the post-decode check rather than rejecting here.
+  const probed = source instanceof Blob ? await probeDimensions(source).catch(() => null) : null;
+  if (probed) checkPixels(probed.width, probed.height, opts.maxInputPixels);
+  const { image, width: decodedWidth, height: decodedHeight } = await decode(source, decodeHeic);
+  job.image = image;
   throwIfAborted(opts.signal);
 
   // Post-decode: defense-in-depth, and the only guard for HEIC/AVIF/URL sources,
   // where the pre-decode probe above doesn't apply.
-  if (originalWidth * originalHeight > opts.maxInputPixels) {
-    throw tooLargeError();
-  }
+  checkPixels(decodedWidth, decodedHeight, opts.maxInputPixels);
+  // The canvas draws what was decoded; the result reports the photo's own size.
+  const { width: originalWidth, height: originalHeight } = sourceSize(probed, decodedWidth, decodedHeight);
 
   report(opts, 0.3, 'resizing');
   // Cap only when auto-format had to fall back to JPEG (the browser can't encode
-  // WebP/AVIF — Safari) and the caller constrained neither axis. Read from raw
-  // `options` so an unset axis differs from an explicit `Infinity`. The limit is
-  // the larger of the default cap and the long edge that keeps the short edge at
+  // WebP/AVIF — Safari) and the caller constrained neither axis. Unset,
+  // `null` or `undefined` differs from an explicit `Infinity`: neither axis
+  // has a default in opts (see options.js). The limit is the larger of the
+  // default cap and the long edge that keeps the short edge at
   // DEFAULT_MIN_SHORT_EDGE, at most DEFAULT_MAX_FLOORED_EDGE (`|| 0`: a 0 × 0
   // decode gives NaN). It reaches the planner as its long-edge limit.
-  const noExplicitCaps = options.maxWidth == null && options.maxHeight == null;
+  const noExplicitCaps = opts.maxWidth == null && opts.maxHeight == null;
   const flooredEdge = (DEFAULT_MIN_SHORT_EDGE * Math.max(originalWidth, originalHeight)) / Math.min(originalWidth, originalHeight);
   const cap = noExplicitCaps && opts.format === 'auto' && format === 'jpeg'
     ? Math.max(DEFAULT_MAX_DIMENSION, Math.min(DEFAULT_MAX_FLOORED_EDGE, flooredEdge) || 0)
@@ -150,12 +141,12 @@ export async function compressWithHeicDecoder(decodeHeic, source, options = {}) 
     async prepare(maxLongEdge = Infinity) {
       for (let edge = Math.min(maxLongEdge, EDGE_LIMITS[formats[0]] ?? MAX_CANVAS_EDGE); ; ) {
         ({ width, height } = calculateDimensions(
-          originalWidth,
-          originalHeight,
-          Math.min(options.maxWidth ?? Infinity, edge),
-          Math.min(options.maxHeight ?? Infinity, edge)
+          decodedWidth,
+          decodedHeight,
+          Math.min(opts.maxWidth ?? Infinity, edge),
+          Math.min(opts.maxHeight ?? Infinity, edge)
         ));
-        canvas = renderToCanvas(image, originalWidth, originalHeight, width, height, bgColor);
+        canvas = renderToCanvas(image, decodedWidth, decodedHeight, width, height, bgColor);
         if (canvas) break;
         // The browser can't hold a canvas this big (CMP-03): halve the pixels.
         // `width` and `height` then report the size really encoded.
@@ -234,12 +225,27 @@ export async function compressWithHeicDecoder(decodeHeic, source, options = {}) 
   };
 }
 
-function throwIfAborted(signal) {
-  if (signal?.aborted) throw new DOMException('Compression aborted', 'AbortError');
+function tooLargeError(message = 'Image exceeds the maximum decodable size') {
+  return fail('too-large', message);
 }
 
-function tooLargeError() {
-  return Object.assign(new Error('Image exceeds the maximum decodable size'), { kind: 'too-large' });
+/** The pixel-flood guard: refuses more than `maxInputPixels`, and says how to allow it. */
+function checkPixels(width, height, maxInputPixels) {
+  if (width * height > maxInputPixels) throw tooLargeError(`Image exceeds maxInputPixels (${maxInputPixels}): raise it to allow it`);
+}
+
+/**
+ * The photo's own size: its header's, when the browser decoded it smaller in
+ * both dimensions, as a low-memory Android phone does with a large JPEG
+ * (CMP-17), so the result shows the downscale; else what was decoded. The
+ * header holds the stored size, before EXIF rotation, so it is turned to the
+ * decoded shape first.
+ */
+function sourceSize(header, width, height) {
+  if (!header) return { width, height };
+  const turned = header.width > header.height !== width > height;
+  const original = turned ? { width: header.height, height: header.width } : header;
+  return original.width > width && original.height > height ? original : { width, height };
 }
 
 function report(opts, progress, stage) {

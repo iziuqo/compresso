@@ -1,4 +1,5 @@
 import { compressWithHeicDecoder } from './compress.js';
+import { errorData, fromData } from './errors.js';
 import { __setCapabilities } from './platform.js';
 
 /**
@@ -29,7 +30,7 @@ const heicDecodes = new Map();
  * imports the codec, so an app's bundler emits it once (PKG-05).
  */
 const decodeHeicOnPage = (id) => (blob) => new Promise((resolve, reject) => {
-  heicDecodes.set(id, { settle: ({ image, message }) => (image ? resolve(image) : reject(new Error(message))) });
+  heicDecodes.set(id, { settle: ({ image, error }) => (image ? resolve(image) : reject(fromData(error))) });
   // The bytes this worker already has, so a URL source isn't fetched twice.
   post({ type: 'decode-heic', id, blob });
 });
@@ -73,14 +74,10 @@ self.onmessage = async (event) => {
   } catch (err) {
     // The pool already settled its side of the promise locally the moment it
     // called cancel() — see pool.js's `cancel`. Nothing to report back.
-    if (err?.name === 'AbortError') return;
-    const message = err instanceof Error ? err.message : String(err);
-    // Prefer a kind the pipeline already classified (e.g. 'too-large' from
-    // the resource-exhaustion guard) over guessing from the message text —
-    // the text heuristic below only covers plain decode failures that never
-    // got a `.kind` attached in the first place.
-    const kind = err?.kind ?? (/load|decode|image/i.test(message) ? 'decode' : 'generic');
-    post({ type: 'error', id, message, kind });
+    if (controller.signal.aborted) return;
+    // Structured, as the pipeline made it (its code, kind, name and
+    // message), so the pool rejects with the same error compress() would.
+    post({ type: 'error', id, error: errorData(err) });
   } finally {
     aborts.delete(id);
     heicDecodes.delete(id);
