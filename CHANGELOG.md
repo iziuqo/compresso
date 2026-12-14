@@ -6,39 +6,8 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ## [Unreleased]
 
-### Fixed
-- **The package resolves, with its types, everywhere.** The exports map lists
-  `types` first in every condition and ends each with `default`, so
-  TypeScript reads the declarations instead of falling back to the built
-  JavaScript, and esbuild no longer warns about the order. `require()`
-  gets its own CommonJS declarations (`index.d.cts`, `plan.d.cts`, copied
-  from the `.d.ts` files at build time), `typesVersions` serves the
-  subpaths' types under the old `node10` resolution, and `pool.d.ts`
-  imports `./index.js` with its extension. publint and attw now pass under
-  `node10`, `node16` and `bundler`. The one exception is by design:
-  `compresso.js/pool` is ESM-only, and the README now says so.
-- **`require('compresso.js/package.json')` works.** The manifest is exported.
-  The package also states `engines` and `funding`.
-- **The built files parse in the oldest browsers the README lists.** The pool
-  used `??=` (Chrome 85+) and the video planner `.at()` (Chrome 92+, Safari
-  15.4+), both below the documented floor; they are now plain checks with the
-  same behaviour. Reading a file's first bytes no longer needs
-  `Blob.arrayBuffer`, which Safari added only in 14: where it is missing, the
-  bytes are read through `Response`. CI now parses every file in `dist/` as
-  ES2020, so newer syntax fails the build instead of a page in an old browser.
-### Changed
-- **Size budgets measure what an app really imports.** Each `size-limit`
-  entry now says what it measures: `import { compress }`, `import { createPool }`,
-  `import { planPhoto }` and `import { planVideo }` are bundled the way an app
-  bundles them (with `@size-limit/esbuild`, a new dev dependency), and the
-  whole built files keep their own entries and budgets.
-- **A nightly job holds the speed of the benchmark corpus.** Each case runs five
-  times in Chromium, Firefox and WebKit, and the night fails when its median is
-  more than 25% over the committed baseline for that browser. It never blocks a
-  pull request; how to record baselines is in `test/browser/README.md`.
-- **The READMEs send photos above a few megapixels to the pool**, with what a
-  48 MP WebP costs on the main thread and in the pool, measured in Chromium.
 ### Added
+
 - **`compressMany()` on the main entry too.** `import { compressMany } from
   'compresso.js'` takes the same files, options and `onProgress` as the
   pool's, and resolves with one `Promise.allSettled`-shaped outcome per file,
@@ -54,6 +23,19 @@ All notable changes to `compresso.js` are documented here. The format is based o
   'invalid-option'`.
 
 ### Changed
+
+- **Size budgets measure what an app really imports.** Each `size-limit`
+  entry now says what it measures: `import { compress }`, `import { createPool }`,
+  `import { planPhoto }` and `import { planVideo }` are bundled the way an app
+  bundles them (with `@size-limit/esbuild`, a new dev dependency), and the
+  whole built files keep their own entries and budgets.
+- **A nightly job holds the speed of the benchmark corpus.** Each case runs five
+  times in Chromium, Firefox and WebKit, and the night fails when its median is
+  more than 25% over the committed baseline for that browser. It never blocks a
+  pull request; how to record baselines is in `test/browser/README.md`.
+- **The READMEs send photos above a few megapixels to the pool**, with what a
+  48 MP WebP costs on the main thread and in the pool, measured in Chromium.
+
 - **A value that would break the output rejects with a `TypeError`** naming
   the option, the value and what it accepts, before any work:
   `maxWidth`, `maxHeight` or `maxInputPixels` of 0, below 0 or not a number
@@ -79,46 +61,6 @@ All notable changes to `compresso.js` are documented here. The format is based o
 - **A URL source is fetched first on the main thread too**, as in the pool,
   so both paths read the same bytes and report the same error.
 
-### Deprecated
-- `pool.cancel(id)`: the pool never hands out a job's id. Pass an
-  `AbortSignal` as `signal`, which also stops a main-thread job.
-- `compressMultiple()`: use `compressMany()`. It still works as before,
-  rejecting at the first failure.
-
-### Fixed
-- **An option set to `undefined` or `null` gets its default, on every path**
-  ([RFC 0002](rfcs/0002-one-place-that-reads-options.md)). `compress()` and
-  the pool now read options in one place. Before, `{ maxInputPixels: undefined }`
-  turned the pixel-flood guard off on the main thread, `{ format: undefined }`
-  threw, `{ backgroundColor: undefined }` gave JPEG a black background, and
-  in the pool `{ maxInputPixels: null }` refused every file. A
-  `createCompressor()` call's `undefined` now keeps the preset, too. Only an
-  explicit `maxInputPixels: Infinity` turns the guard off.
-- **A pool cancel is an `AbortError`**, as from `compress()`; it was a plain
-  `Error`. And the pool no longer guesses an error's `kind` from its message
-  text: the worker sends the error itself, so an undecodable file has the
-  same `kind` on both paths (it had none on the main thread), and an encode
-  failure is no longer reported as `kind: 'decode'`.
-- **A URL that 404s reports a fetch failure** (`code: 'fetch-failed'`), not
-  an undecodable image. Every fetch now checks the response, the HEIC
-  codec's included.
-- **Importing `compresso.js/pool` does nothing until you create a pool.** The
-  worker's URL used to be resolved as the module loaded, against
-  `import.meta.url`, so a bundle without it (an esbuild IIFE) crashed the page
-  on load. It is now resolved inside `createPool()`; where it can't be, the
-  pool runs on the main thread with `reason: 'worker-blocked'`, and passing
-  `workerUrl` gives it real workers.
-- **`formatBytes()` reads right for every number.** It used to print
-  `undefined` past GB, `NaN` for a negative or a fraction of a byte, and
-  `1024.0 KB` just under a megabyte. It now goes up to TB, keeps a negative's
-  sign (`-1.5 KB`), rounds to whole bytes, moves up a unit rather than show
-  1,024 of one (`1.0 MB`), and gives `0 B` for anything that isn't a finite
-  number. Its base is documented: 1024, so `KB` means 1,024 bytes, as before.
-- **A URL with a query string or a hash is read by its path.**
-  `detectFormat('photo.jpg?w=200#x')` is `'jpeg'`, and `isHeicSource()` no
-  longer counts `.heic` in a query or hash as the file's extension.
-
-### Changed
 - **`isHeicSource()` no longer matches every untyped Blob.** A Blob with
   neither a type nor a name now gives `false`, since nothing about it says
   HEIC. `compress()` still decodes HEIC that arrives untyped, and now also
@@ -142,7 +84,7 @@ All notable changes to `compresso.js` are documented here. The format is based o
   `navigator.deviceMemory` is missing (iOS Safari, Firefox on Android), found
   from its touch points and coarse pointer rather than its user agent.
   Devices that report their memory are sized as before.
-### Changed
+
 - **One decoder on the page and in the pool.** The main thread now decodes with
   `createImageBitmap`, EXIF orientation applied, as pool workers always did, so
   the same photo gives the same bytes on both paths: a 12 MP photo resized to
@@ -175,11 +117,73 @@ All notable changes to `compresso.js` are documented here. The format is based o
   `originalWidth` and `originalHeight` now give the file's own size, so the
   downscale shows.
 
-### Documentation
+### Deprecated
+
+- `pool.cancel(id)`: the pool never hands out a job's id. Pass an
+  `AbortSignal` as `signal`, which also stops a main-thread job.
+- `compressMultiple()`: use `compressMany()`. It still works as before,
+  rejecting at the first failure.
+
+### Fixed
+
+- **The package resolves, with its types, everywhere.** The exports map lists
+  `types` first in every condition and ends each with `default`, so
+  TypeScript reads the declarations instead of falling back to the built
+  JavaScript, and esbuild no longer warns about the order. `require()`
+  gets its own CommonJS declarations (`index.d.cts`, `plan.d.cts`, copied
+  from the `.d.ts` files at build time), `typesVersions` serves the
+  subpaths' types under the old `node10` resolution, and `pool.d.ts`
+  imports `./index.js` with its extension. publint and attw now pass under
+  `node10`, `node16` and `bundler`. The one exception is by design:
+  `compresso.js/pool` is ESM-only, and the README now says so.
+- **`require('compresso.js/package.json')` works.** The manifest is exported.
+  The package also states `engines` and `funding`.
+- **The built files parse in the oldest browsers the README lists.** The pool
+  used `??=` (Chrome 85+) and the video planner `.at()` (Chrome 92+, Safari
+  15.4+), both below the documented floor; they are now plain checks with the
+  same behaviour. Reading a file's first bytes no longer needs
+  `Blob.arrayBuffer`, which Safari added only in 14: where it is missing, the
+  bytes are read through `Response`. CI now parses every file in `dist/` as
+  ES2020, so newer syntax fails the build instead of a page in an old browser.
+
+- **An option set to `undefined` or `null` gets its default, on every path**
+  ([RFC 0002](rfcs/0002-one-place-that-reads-options.md)). `compress()` and
+  the pool now read options in one place. Before, `{ maxInputPixels: undefined }`
+  turned the pixel-flood guard off on the main thread, `{ format: undefined }`
+  threw, `{ backgroundColor: undefined }` gave JPEG a black background, and
+  in the pool `{ maxInputPixels: null }` refused every file. A
+  `createCompressor()` call's `undefined` now keeps the preset, too. Only an
+  explicit `maxInputPixels: Infinity` turns the guard off.
+- **A pool cancel is an `AbortError`**, as from `compress()`; it was a plain
+  `Error`. And the pool no longer guesses an error's `kind` from its message
+  text: the worker sends the error itself, so an undecodable file has the
+  same `kind` on both paths (it had none on the main thread), and an encode
+  failure is no longer reported as `kind: 'decode'`.
+- **A URL that 404s reports a fetch failure** (`code: 'fetch-failed'`), not
+  an undecodable image. Every fetch now checks the response, the HEIC
+  codec's included.
+- **Importing `compresso.js/pool` does nothing until you create a pool.** The
+  worker's URL used to be resolved as the module loaded, against
+  `import.meta.url`, so a bundle without it (an esbuild IIFE) crashed the page
+  on load. It is now resolved inside `createPool()`; where it can't be, the
+  pool runs on the main thread with `reason: 'worker-blocked'`, and passing
+  `workerUrl` gives it real workers.
+- **`formatBytes()` reads right for every number.** It used to print
+  `undefined` past GB, `NaN` for a negative or a fraction of a byte, and
+  `1024.0 KB` just under a megabyte. It now goes up to TB, keeps a negative's
+  sign (`-1.5 KB`), rounds to whole bytes, moves up a unit rather than show
+  1,024 of one (`1.0 MB`), and gives `0 B` for anything that isn't a finite
+  number. Its base is documented: 1024, so `KB` means 1,024 bytes, as before.
+- **A URL with a query string or a hash is read by its path.**
+  `detectFormat('photo.jpg?w=200#x')` is `'jpeg'`, and `isHeicSource()` no
+  longer counts `.heic` in a query or hash as the file's extension.
+
+### Docs
+
 - The 100 MP default is described as it is: about twice a 45 MP camera photo,
   so 108 and 200 MP phone photos are refused unless `maxInputPixels` is
   raised. Output being sRGB, with Display P3 colours flattened, is documented.
-### Docs
+
 - **The changelog's links work.** Each version links to its diff from the one
   before, or to its npm page where no git tag exists; 0.4.0 says it was never
   published, and 0.1.1 has an entry.
