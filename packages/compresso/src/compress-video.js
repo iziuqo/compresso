@@ -132,13 +132,14 @@ export async function compressVideo(source, options = {}) {
 /**
  * The `VideoHost` for one source: what it is (size, frame rate, length,
  * sound), an `encode` that runs one Mediabunny conversion to MP4 at the
- * planner's settings, and a `discard` that deletes an encode the planner
- * won't use.
+ * planner's settings, a `keep` for when nothing smaller is possible, and a
+ * `discard` that deletes an encode the planner won't use.
  */
 async function browserHost(mb, input, source, preferred, withAudio, storage) {
   const video = await input.getPrimaryVideoTrack();
   if (!video) throw new TypeError('compressVideo: the file has no video track');
-  const sound = withAudio ? await input.getPrimaryAudioTrack() : null;
+  const track = await input.getPrimaryAudioTrack();
+  const sound = withAudio ? track : null;
   // A track MP4 holds is copied as is, so the plan budgets its own bitrate.
   const copiesSound = !!sound && new mb.Mp4OutputFormat().getSupportedAudioCodecs().includes(sound.codec);
   const { averagePacketRate: fps } = await video.computePacketStats(STATS_PACKETS);
@@ -158,19 +159,59 @@ async function browserHost(mb, input, source, preferred, withAudio, storage) {
   /** How to delete each disk output this host made, by its File. */
   const removers = new WeakMap();
 
+  /**
+   * One Mediabunny conversion of the source to MP4, with `video` and `audio`
+   * as Mediabunny's track options, into memory or a new OPFS file.
+   */
+  async function convert(videoOptions, audioOptions, { signal, onProgress } = {}) {
+    const sink = await openSink(mb, folder);
+    const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: sink.fastStart }), target: sink.target });
+    const conversion = await mb.Conversion.init({
+      input,
+      output,
+      tracks: 'primary',
+      video: videoOptions,
+      audio: audioOptions,
+      showWarnings: false,
+    });
+    const cancel = () => conversion.cancel();
+    signal?.addEventListener('abort', cancel, { once: true });
+    try {
+      const lost = conversion.discardedTracks.find(({ track, reason }) => track.type === 'video' && reason !== 'discarded_by_user');
+      if (!conversion.isValid || lost) {
+        throw new Error(`compressVideo: this browser can't convert this video (${lost?.reason ?? 'no output tracks'})`);
+      }
+      conversion.onProgress = (fraction) => onProgress?.(fraction);
+      await conversion.execute();
+    } catch (error) {
+      // A failed or cancelled encode leaves nothing behind on disk. The
+      // file can only be deleted once the output lets go of it: `cancel()`
+      // returns the cancel already under way, or starts one.
+      if (output.state !== 'finalized') await output.cancel().catch(() => {});
+      await sink.remove();
+      throwIfAborted(signal);
+      throw error;
+    } finally {
+      signal?.removeEventListener('abort', cancel);
+    }
+    const file = await sink.file(name);
+    removers.set(file, sink.remove);
+    return file;
+  }
+
   return {
     source: facts,
     codecs,
-    // Nothing smaller was possible: the source itself, as a File.
-    keep: async () => (source instanceof File ? source : new File([source], 'video', { type: source.type })),
-    async encode(settings, { signal, onProgress }) {
-      const sink = await openSink(mb, folder);
-      const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: sink.fastStart }), target: sink.target });
-      const conversion = await mb.Conversion.init({
-        input,
-        output,
-        tracks: 'primary',
-        video: {
+    // Nothing smaller was possible: the source itself, as a File. Without
+    // the sound asked for, its picture is copied as is (no re-encode) into an
+    // MP4 with no sound, which is smaller still: `audio: false` always holds.
+    keep: async () =>
+      withAudio || !track
+        ? source instanceof File ? source : new File([source], 'video', { type: source.type })
+        : convert({}, { discard: true }),
+    async encode(settings, options) {
+      const file = await convert(
+        {
           codec: CODECS[settings.codec],
           width: settings.width,
           height: settings.height,
@@ -179,33 +220,11 @@ async function browserHost(mb, input, source, preferred, withAudio, storage) {
           frameRate: settings.fps < facts.fps - 0.5 ? settings.fps : undefined,
           quality: new mb.Quality({ bitrate: settings.videoBitrate, bitrateMode: 'constant' }),
         },
-        audio: !settings.audioBitrate
+        !settings.audioBitrate
           ? { discard: true }
           : copiesSound ? {} : { quality: new mb.Quality({ bitrate: settings.audioBitrate }) },
-        showWarnings: false,
-      });
-      const cancel = () => conversion.cancel();
-      signal?.addEventListener('abort', cancel, { once: true });
-      try {
-        const lost = conversion.discardedTracks.find(({ track, reason }) => track.type === 'video' && reason !== 'discarded_by_user');
-        if (!conversion.isValid || lost) {
-          throw new Error(`compressVideo: this browser can't convert this video (${lost?.reason ?? 'no output tracks'})`);
-        }
-        conversion.onProgress = (fraction) => onProgress?.(fraction);
-        await conversion.execute();
-      } catch (error) {
-        // A failed or cancelled encode leaves nothing behind on disk. The
-        // file can only be deleted once the output lets go of it: `cancel()`
-        // returns the cancel already under way, or starts one.
-        if (output.state !== 'finalized') await output.cancel().catch(() => {});
-        await sink.remove();
-        throwIfAborted(signal);
-        throw error;
-      } finally {
-        signal?.removeEventListener('abort', cancel);
-      }
-      const file = await sink.file(name);
-      removers.set(file, sink.remove);
+        options,
+      );
       return { result: file, bytes: file.size };
     },
     discard: (file) => removers.get(file)?.(),
@@ -235,6 +254,11 @@ async function openDiskFolder() {
     if (typeof FileSystemFileHandle !== 'function' || !('createWritable' in FileSystemFileHandle.prototype)) return null;
     const root = await navigator.storage.getDirectory();
     const folder = await root.getDirectoryHandle(DISK_FOLDER, { create: true });
+    // Having the API is not enough: some contexts (private windows, test
+    // browsers) refuse the write itself, so try one.
+    const probe = await folder.getFileHandle('.probe', { create: true });
+    await (await probe.createWritable()).close();
+    await folder.removeEntry('.probe');
     // Outputs an earlier page made and never cleared: the app has long
     // finished with them, and OPFS keeps files until they are deleted.
     for await (const handle of folder.values()) {

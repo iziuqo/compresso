@@ -14,8 +14,20 @@ import { canCompressVideo, compressVideo } from '../../src/compress-video.js';
 const MB = 1024 * 1024;
 const support = await canCompressVideo();
 const canRun = support.supported && support.codecs.includes('h264');
-/** Whether this page can write OPFS files, which `storage: 'disk'` needs. */
-const canWriteDisk = typeof FileSystemFileHandle === 'function' && 'createWritable' in FileSystemFileHandle.prototype;
+/**
+ * Whether this page can write OPFS files, which `storage: 'disk'` needs:
+ * tried for real, since some test browsers have the API but refuse the write.
+ */
+const canWriteDisk = await (async () => {
+  try {
+    const root = await navigator.storage.getDirectory();
+    await (await (await root.getFileHandle('.probe', { create: true })).createWritable()).close();
+    await root.removeEntry('.probe');
+    return true;
+  } catch {
+    return false;
+  }
+})();
 
 /** The names of the files in compresso.js's OPFS folder (none when it doesn't exist yet). */
 async function diskOutputs() {
@@ -121,7 +133,17 @@ describe.runIf(canRun)('compressVideo', () => {
   it('drops the sound when asked', async () => {
     const result = await compressVideo(await makeClip({ seconds: 1 }), { maxSizeMB: 0.5, audio: false });
     expect((await probe(result.file)).audio).toBeNull();
-    expect(result.settings.audioBitrate).toBe(0);
+    if (!result.kept) expect(result.settings.audioBitrate).toBe(0);
+  }, 120_000);
+
+  it('drops the sound even when nothing smaller can be encoded, copying the picture as is', async () => {
+    // Already small: no encode at quality 1 beats it, so the source is kept, without its sound.
+    const small = await compressVideo(await makeClip({ width: 320, height: 240, seconds: 1 }), { maxSizeMB: 0.2 });
+    const result = await compressVideo(small.file, { quality: 1, audio: false });
+    const out = await probe(result.file);
+    expect(out.audio).toBeNull();
+    expect(result.size).toBeLessThanOrEqual(small.size);
+    if (result.kept) expect(out.codec).toBe((await probe(small.file)).codec);
   }, 120_000);
 
   it('caps the long edge', async () => {

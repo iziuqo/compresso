@@ -84,7 +84,7 @@ export interface VideoResultSettings {
 }
 
 export interface CompressVideoResult {
-  /** The MP4 (named after the source, `.mp4`), or the source itself when `kept`. */
+  /** The MP4 (named after the source, `.mp4`), or the source itself when `kept` (see there). */
   file: File;
   /** Output size in bytes. */
   size: number;
@@ -98,7 +98,11 @@ export interface CompressVideoResult {
   durationMs: number;
   /** What it was encoded at; null when the source was kept. */
   settings: VideoResultSettings | null;
-  /** `true` when the source came back unchanged, because nothing smaller was possible. */
+  /**
+   * `true` when the source came back unchanged, because nothing smaller was
+   * possible. With `audio: false`, its picture is copied as is into an MP4
+   * without the sound.
+   */
   kept: boolean;
   /** `true` when `maxSizeMB` could not be met; the result is then the smallest file made, or the source. */
   missedTarget: boolean;
