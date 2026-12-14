@@ -51,7 +51,7 @@ let mediabunny;
 /** Mediabunny, loaded once, on first use, from the app's own install. */
 async function loadMediabunny() {
   try {
-    return (mediabunny ??= await import('mediabunny'));
+    return mediabunny ?? (mediabunny = await import('mediabunny'));
   } catch (cause) {
     mediabunny = undefined;
     throw new Error(`compresso.js/video needs the 'mediabunny' package (npm i mediabunny): ${cause}`, { cause });
@@ -222,7 +222,8 @@ async function browserHost(mb, input, source, preferred, withAudio, storage) {
 let diskFolder; // The promise of `openDiskFolder()`, shared by every job on the page.
 async function outputFolder(storage, sourceSize) {
   if (storage === 'memory' || (storage !== 'disk' && !(sourceSize > DISK_THRESHOLD))) return null;
-  const folder = await (diskFolder ??= openDiskFolder());
+  // Plain `??` rather than `??=`: built files stay ES2020 (old Safari, WebViews).
+  const folder = await (diskFolder ?? (diskFolder = openDiskFolder()));
   if (!folder && storage === 'disk') {
     throw new Error("compressVideo: storage 'disk' needs the origin private file system, which this browser can't write to here");
   }
