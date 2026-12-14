@@ -61,6 +61,14 @@ jobs:
 
   types:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # The shipped declarations must compile for users on older compilers
+        # too, not only on the one this repo develops with. `project` is the
+        # devDependency; `5.9` is the floor, the last 5.x line, which most
+        # users still run. Raise the floor only on purpose, with a CHANGELOG
+        # note, since it drops those users.
+        typescript: [project, '5.9']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -70,6 +78,10 @@ jobs:
           cache: 'npm'
 
       - run: npm ci
+      - name: Use TypeScript ${{ matrix.typescript }}
+        if: matrix.typescript != 'project'
+        run: npm install --no-save --workspace packages/compresso typescript@${{ matrix.typescript }}
+      - run: npx --workspace packages/compresso tsc --version
       - run: npm run test:types
 
   test-browser:
