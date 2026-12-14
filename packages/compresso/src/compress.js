@@ -51,6 +51,19 @@ export const compress = (source, options) => compressWithHeicDecoder(decodeHeicT
  * so the worker's own bundle never reaches the codec.
  */
 export async function compressWithHeicDecoder(decodeHeic, source, options) {
+  // The decoded bitmap is closed the moment the job ends, however it ends
+  // (CMP-07): left to the garbage collector, a batch's bitmaps pile up past
+  // what iOS Safari lets a page hold.
+  const job = {};
+  try {
+    return await pipeline(decodeHeic, source, options, job);
+  } finally {
+    job.image?.close?.();
+  }
+}
+
+/** One compression, start to finish; `job.image` holds what it decoded, for the caller to close. */
+async function pipeline(decodeHeic, source, options, job) {
   assertBrowserEnvironment();
 
   // Checked before any work: a value that would break the output throws.
@@ -98,6 +111,7 @@ export async function compressWithHeicDecoder(decodeHeic, source, options) {
     }
   }
   const { image, width: originalWidth, height: originalHeight } = await decode(source, decodeHeic);
+  job.image = image;
   throwIfAborted(opts.signal);
 
   // Post-decode: defense-in-depth, and the only guard for HEIC/AVIF/URL sources,

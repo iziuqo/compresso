@@ -53,35 +53,41 @@ export function renderToCanvas(image, srcWidth, srcHeight, dstWidth, dstHeight, 
   let src = image;
   let curWidth = srcWidth;
   let curHeight = srcHeight;
+  // The newest canvas, until it's drawn from or handed back: freed if neither happens.
+  let pending;
 
-  while (curWidth > dstWidth * 2 || curHeight > dstHeight * 2) {
-    curWidth = Math.max(Math.round(curWidth / 2), dstWidth);
-    curHeight = Math.max(Math.round(curHeight / 2), dstHeight);
-    const step = createCanvas(curWidth, curHeight);
-    // A step the browser can't hold: draw the rest in one go instead.
-    if (!accepted(step, curWidth, curHeight)) {
-      free(step.canvas);
-      break;
+  try {
+    while (curWidth > dstWidth * 2 || curHeight > dstHeight * 2) {
+      curWidth = Math.max(Math.round(curWidth / 2), dstWidth);
+      curHeight = Math.max(Math.round(curHeight / 2), dstHeight);
+      const step = createCanvas(curWidth, curHeight);
+      // A step the browser can't hold: draw the rest in one go instead.
+      if (!accepted(step, curWidth, curHeight)) {
+        free(step.canvas);
+        break;
+      }
+      pending = step.canvas;
+      step.ctx.drawImage(src, 0, 0, curWidth, curHeight);
+      free(src);
+      src = pending;
     }
-    step.ctx.drawImage(src, 0, 0, curWidth, curHeight);
-    free(src);
-    src = step.canvas;
-  }
 
-  const target = createCanvas(dstWidth, dstHeight);
-  if (!accepted(target, dstWidth, dstHeight)) {
+    const { canvas, ctx } = createCanvas(dstWidth, dstHeight);
+    pending = canvas;
+    if (!accepted({ ctx }, dstWidth, dstHeight)) return null;
+    if (fillColor) {
+      ctx.fillStyle = fillColor;
+      ctx.fillRect(0, 0, dstWidth, dstHeight);
+    }
+    ctx.drawImage(src, 0, 0, dstWidth, dstHeight);
+    pending = null;
+    return canvas;
+  } finally {
+    // Every working canvas is freed on the way out, a draw that throws
+    // (out of memory, say) included; only the returned one is kept.
     free(src);
-    free(target.canvas);
-    return null;
+    if (pending) free(pending);
   }
-  const { canvas, ctx } = target;
-  if (fillColor) {
-    ctx.fillStyle = fillColor;
-    ctx.fillRect(0, 0, dstWidth, dstHeight);
-  }
-  ctx.drawImage(src, 0, 0, dstWidth, dstHeight);
-  free(src);
-  return canvas;
 
   // A halving step's pixels are freed as soon as the next one is drawn:
   // Safari caps canvas memory per page. The source image is never touched.
