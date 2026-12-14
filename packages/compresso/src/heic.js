@@ -1,4 +1,5 @@
 import { assertBrowserEnvironment } from './environment.js';
+import { fail } from './errors.js';
 import { sniffFormat } from './probe.js';
 
 const HEIC_MIME = /^image\/hei[cf]$/;
@@ -21,6 +22,20 @@ export function isHeicSource(source) {
 }
 
 /**
+ * A source's bytes: a File or Blob as it is, a URL fetched. A URL that fails
+ * to load (a 404, a network or CORS error) is a fetch failure, not a decode
+ * one, on both paths. (C7, #189, moves this to its own source.js.)
+ */
+export async function blobOf(source) {
+  if (source instanceof Blob) return source;
+  if (typeof source !== 'string') throw fail('invalid-source', 'Invalid source: expected a File, Blob or URL');
+  // A network or CORS error, or a response that isn't ok, as a 404.
+  const response = await fetch(source).catch((err) => err);
+  if (!response.ok) throw fail('fetch-failed', `Failed to load ${source}: ${response.status || response}`, response);
+  return response.blob();
+}
+
+/**
  * The app's own `heic-to`, loaded on the first HEIC image that native
  * decoding can't read, so the core stays codec-free until then. It is an
  * optional dependency, LGPL-3.0, installed beside this package and never
@@ -33,9 +48,9 @@ async function heicTo(source, type) {
     codec = await import('heic-to');
   } catch (cause) {
     // Names the real cause, a blocked or failed chunk load included, not only a missing package.
-    throw new Error(`HEIC input needs the optional 'heic-to' package (npm i heic-to): ${cause}`, { cause });
+    throw fail('heic-codec-missing', `HEIC input needs the optional 'heic-to' package (npm i heic-to): ${cause}`, cause);
   }
-  const blob = source instanceof Blob ? source : await (await fetch(source)).blob();
+  const blob = await blobOf(source);
   try {
     return await codec.heicTo({ blob, type });
   } catch (err) {
@@ -43,7 +58,7 @@ async function heicTo(source, type) {
     // undefined when its own worker fails, a CSP that blocks it say: always
     // an Error here, naming what heic-to said. A page CSP that blocks its
     // WebAssembly shows as the browser's own CompileError message.
-    throw new Error(`HEIC decoding failed: ${err?.message ?? err}`, { cause: err });
+    throw fail('decode-failed', `HEIC decoding failed: ${err?.message ?? err}`, err);
   }
 }
 
