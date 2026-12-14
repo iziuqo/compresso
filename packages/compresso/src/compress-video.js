@@ -6,7 +6,6 @@
  * and one correction pass when the encoder overshoots. This file is the
  * browser host it drives: WebCodecs does the encoding, through Mediabunny,
  * which reads the source (MP4, MOV, WebM, MKV and more) and writes MP4.
- * Stories E16.1 and E16.2 of the compresso.js roadmap.
  *
  * Mediabunny (MPL-2.0) is an optional peer: the app installs it, and it is
  * loaded on the first call, never bundled here, so the entry stays a few KB
@@ -17,7 +16,7 @@
  * planner is told its bitrate (`VideoSource.audioBitrate`) and budgets for
  * it. Sound MP4 can't hold is re-encoded at the bitrate the planner chose.
  *
- * Big files (E16.3): the source is read in place, a slice at a time, never
+ * Big files: the source is read in place, a slice at a time, never
  * loaded whole. The output goes to memory for a small source, and for a big
  * one to the origin private file system (OPFS), so a 1 GB clip never holds
  * its MP4 in RAM. Both keep "fast start" (the index first, so a player can

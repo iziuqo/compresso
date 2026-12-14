@@ -73,7 +73,7 @@ export function fitVideo(source, recipe, overshoot = 1) {
   if (!(seconds > 0)) throw new RangeError('A video plan needs the duration');
   const audible = hasAudio && recipe.audio !== false;
   // A sound track the host copies as is costs exactly its own bitrate, at
-  // any budget: it can't step down to the tight rate (E14.2).
+  // any budget: it can't step down to the tight rate.
   const copiedAudio = source.audioBitrate > 0 ? source.audioBitrate : 0;
   const bytesAt = (videoBitrate, audioBitrate) =>
     Math.ceil(((videoBitrate + audioBitrate) * seconds * overshoot) / 8);
