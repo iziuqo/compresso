@@ -446,6 +446,12 @@ over 128 MB the output streams to the origin private file system (OPFS) instead 
 with its index first so players can start before the end arrives. `storage: 'memory'` or
 `storage: 'disk'` picks one yourself; a disk result reads from disk and is cleared a day later.
 
+Phone clips come out the way they went in: a portrait clip stays portrait and the same way up, a
+variable frame rate stays in time (a size target caps it at 30 fps), and any size works, scaled in
+even pixels. In Chromium, an HDR clip comes out as standard dynamic range H.264, with the colours
+converted by the browser. An iPhone's HEVC clip needs a browser that decodes HEVC; `canCompressVideo(file)`
+says `'undecodable'` where it can't.
+
 ## FAQ
 
 ### How do I convert a HEIC image to JPEG or WebP in JavaScript?

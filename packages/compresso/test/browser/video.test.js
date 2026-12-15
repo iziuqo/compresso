@@ -8,7 +8,7 @@
  * planner's own rules are tested in Node by test/video.test.js.
  */
 import { describe, expect, it } from 'vitest';
-import { ALL_FORMATS, AudioBufferSource, BlobSource, BufferTarget, CanvasSource, Input, Mp4OutputFormat, Output, Quality } from 'mediabunny';
+import { ALL_FORMATS, AudioBufferSource, BlobSource, BufferTarget, CanvasSink, CanvasSource, Input, Mp4OutputFormat, Output, Quality } from 'mediabunny';
 import { canCompressVideo, compressVideo } from '../../src/compress-video.js';
 
 const MB = 1024 * 1024;
@@ -42,21 +42,25 @@ async function diskOutputs() {
  * A `seconds`-long clip at `width` × `height`, 30 fps, at 12 Mbps: a moving
  * gradient, drifting shapes and grain, which compress like camera footage
  * rather than like a flat colour or pure noise, and, with `sound`, a 440 Hz
- * tone as Opus.
+ * tone as Opus. A red square marks the stored picture's top-left corner, so a
+ * test can see which way up a player shows it. `rotation` stores the picture
+ * turned, as phones do for a portrait clip; `variableFrameRate` alternates
+ * runs of 60 and 24 fps frames, as phones do when the light changes.
  */
-async function makeClip({ width = 1280, height = 720, seconds = 3, sound = true } = {}) {
+async function makeClip({ width = 1280, height = 720, seconds = 3, sound = true, rotation = 0, variableFrameRate = false } = {}) {
   const canvas = new OffscreenCanvas(width, height);
   const context = canvas.getContext('2d');
   const target = new BufferTarget();
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target });
   const video = new CanvasSource(canvas, { codec: 'avc', quality: new Quality({ bitrate: 12_000_000 }) });
-  output.addVideoTrack(video, { frameRate: 30 });
+  output.addVideoTrack(video, variableFrameRate ? { rotation } : { rotation, frameRate: 30 });
   const audio = sound ? new AudioBufferSource({ codec: 'opus', quality: new Quality({ bitrate: 128_000 }) }) : null;
   if (audio) output.addAudioTrack(audio);
   await output.start();
   let seed = 7;
   const random = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
-  for (let frame = 0; frame < seconds * 30; frame++) {
+  for (let frame = 0, time = 0; time < seconds - 1e-6; frame++) {
+    const duration = !variableFrameRate ? 1 / 30 : frame % 20 < 10 ? 1 / 60 : 1 / 24;
     const gradient = context.createLinearGradient(frame * 8, 0, width, height);
     gradient.addColorStop(0, '#2b5876');
     gradient.addColorStop(1, '#e0c3a0');
@@ -71,7 +75,10 @@ async function makeClip({ width = 1280, height = 720, seconds = 3, sound = true 
       context.fillStyle = `rgb(255 255 255 / ${random() * 0.3})`;
       context.fillRect(random() * width, random() * height, 2, 2);
     }
-    await video.add(frame / 30, 1 / 30);
+    context.fillStyle = '#f00';
+    context.fillRect(0, 0, width / 4, height / 4);
+    await video.add(time, duration);
+    time += duration;
   }
   if (audio) {
     const tone = new AudioBuffer({ length: 48_000 * seconds, sampleRate: 48_000, numberOfChannels: 2 });
@@ -98,6 +105,23 @@ async function probe(file) {
     seconds: await input.computeDuration(),
     audio: audio?.codec ?? null,
   };
+}
+
+/**
+ * Which corner of the picture, as a player shows it (rotation applied), the
+ * red square from `makeClip` is in, read from the frame at `seconds`.
+ */
+async function redCorner(file, seconds = 0.5) {
+  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+  const { canvas } = await new CanvasSink(await input.getPrimaryVideoTrack(), { poolSize: 1 }).getCanvas(seconds);
+  const context = canvas.getContext('2d');
+  const isRed = (x, y) => {
+    const [r, g, b] = context.getImageData(Math.floor(x * canvas.width), Math.floor(y * canvas.height), 1, 1).data;
+    return r > 180 && g < 80 && b < 80;
+  };
+  return ['top-left', 'top-right', 'bottom-left', 'bottom-right'].find((corner) =>
+    isRed(corner.endsWith('left') ? 0.05 : 0.95, corner.startsWith('top') ? 0.05 : 0.95),
+  );
 }
 
 describe('canCompressVideo', () => {
@@ -157,6 +181,32 @@ describe.runIf(canRun)('compressVideo', () => {
     const again = await compressVideo(small.file, { quality: 1 });
     expect(again.size).toBeLessThanOrEqual(small.size);
     if (again.kept) expect(again.file).toBe(small.file);
+  }, 120_000);
+
+  it('shows a portrait (rotated) clip the same way up, at portrait size', async () => {
+    const clip = await makeClip({ seconds: 1, sound: false, rotation: 90 });
+    expect(await redCorner(clip)).toBe('top-right');
+    const result = await compressVideo(clip, { maxLongEdge: 640 });
+    expect([result.width, result.height]).toEqual([360, 640]);
+    expect(await probe(result.file)).toMatchObject({ width: 360, height: 640 });
+    expect(await redCorner(result.file)).toBe('top-right');
+  }, 120_000);
+
+  it('keeps an odd size in even pixels, with nothing cropped or stretched', async () => {
+    // 854 × 480 is 16:9 "480p"; 854 isn't a multiple of 16, as encoders prefer.
+    const result = await compressVideo(await makeClip({ width: 854, height: 480, seconds: 1, sound: false }), { maxLongEdge: 640 });
+    expect([result.width, result.height]).toEqual([640, 358]);
+    expect(await probe(result.file)).toMatchObject({ width: 640, height: 358 });
+    expect(await redCorner(result.file)).toBe('top-left');
+  }, 120_000);
+
+  it('keeps a variable frame rate clip in time, and caps it at 30 fps for a target', async () => {
+    const clip = await makeClip({ seconds: 2, variableFrameRate: true });
+    const result = await compressVideo(clip, { maxSizeMB: 0.5 });
+    const out = await probe(result.file);
+    expect(out.seconds).toBeCloseTo(2, 1);
+    expect(result.settings.fps).toBeLessThanOrEqual(30);
+    expect(out.audio).toBe('opus');
   }, 120_000);
 
   it('stops with an AbortError when cancelled', async () => {
