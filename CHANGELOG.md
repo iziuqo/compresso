@@ -6,6 +6,32 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ## [Unreleased]
 
+### Fixed
+- **`compresso.js/video` never returns a broken file.** Real-device tests
+  found Safari on iOS 16.4 writing an MP4 with sound and no picture (reported
+  as a 99% saving), and Safari on iOS 16.4–17.x landing at 21–74 times the
+  bitrate asked, so every clip came back unchanged or missed its target.
+  `canCompressVideo` now runs a two-second test encode once a page and says
+  `'no-encoder'` for such a browser, and every encode is read back: one with
+  no picture, or over 4 times its planned size, is deleted and the job
+  rejects with `reason: 'no-encoder'`. The video entry grows by about
+  0.7 KB gzipped for the test encode and the read-back (budget 3.2 KB).
+- **Sound plays everywhere.** Opus and other non-AAC sound is re-encoded to
+  AAC where the browser has an AAC encoder (Safari, Chrome on Windows, macOS
+  and Android), instead of copied into the MP4, where iOS before 18 can't
+  play it. Browsers without one still copy it.
+- `canCompressVideo()` checks H.264 by default, as `compressVideo` writes it;
+  before, a browser with only a VP9 encoder was told "supported" and the job
+  then failed. A kept Blob source is named after it, not `video`.
+
+### Changed
+- **Video without a size target: phone clips shrink.** The quality bitrate
+  is anchored at 1080p30 (about 6.2 Mbps at the default quality, the low end
+  of Apple's HLS 1080p H.264 rungs) and grows with pixels to the 0.75 and
+  frame rate to the 0.5, instead of linearly. A typical iPhone 1080p60 HEVC
+  clip at 14 Mbps came back unchanged; it now shrinks by about 40%. This
+  changes `fitVideo` for every host, the Compresso apps included.
+
 ## [1.1.0-beta.3] — 2026-12-16
 
 ### Added

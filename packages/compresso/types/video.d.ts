@@ -13,7 +13,12 @@ export type VideoSupportReason =
   | 'no-webcodecs'
   /** The optional `mediabunny` package isn't installed or failed to load. */
   | 'no-mediabunny'
-  /** No encoder for any codec asked for, at the source's size (1080p without a source). */
+  /**
+   * No working encoder for any codec asked for, at the source's size (1080p
+   * without a source). Working means a two-second test encode, run once a
+   * page, came out with a picture near the bitrate asked for: Safari on iOS
+   * 16.4–17.x fails it.
+   */
   | 'no-encoder'
   /** The source has no video track. */
   | 'no-video-track'
@@ -32,12 +37,14 @@ export interface VideoSupport {
 }
 
 /**
- * Whether this browser can compress video, and with which codecs, without
- * encoding anything. With a `source`, also whether it decodes that file and
- * encodes at its size. Never rejects.
+ * Whether this browser can compress video, and with which codecs. With a
+ * `source`, also whether it decodes that file and encodes at its size. The
+ * first call per codec runs a two-second test encode (see `'no-encoder'`);
+ * later calls reuse its answer. Never rejects.
  */
 export function canCompressVideo(
   source?: Blob | null,
+  /** `codecs` to check, best first. Default: ['h264'], as `compressVideo` writes. */
   options?: { codecs?: readonly BrowserVideoCodec[] },
 ): Promise<VideoSupport>;
 
@@ -50,7 +57,11 @@ export interface CompressVideoOptions {
   maxLongEdge?: number;
   /** Cap on the frame rate. Default: none (a size target caps it at 30) */
   maxFps?: number;
-  /** Keep the sound track: copied as is when MP4 holds it, re-encoded otherwise. Default: true */
+  /**
+   * Keep the sound track. AAC is copied as is; other sound is re-encoded to
+   * AAC where the browser can (only AAC plays in every MP4 player), else
+   * copied when MP4 holds it, else re-encoded. Default: true
+   */
   audio?: boolean;
   /** Codecs to write, best first; the first this browser encodes wins. Default: ['h264'] */
   codecs?: readonly BrowserVideoCodec[];
@@ -111,6 +122,9 @@ export interface CompressVideoResult {
 /**
  * Make a video fit: at or under `maxSizeMB` when given, never bigger than the
  * source, as MP4, in at most two encodes. Reads MP4, MOV, WebM, MKV and more.
- * Rejects when this browser can't (check `canCompressVideo` first).
+ * Rejects when this browser can't (check `canCompressVideo` first). Every
+ * encode is read back before it is returned: when the browser's encoder made
+ * no picture, or ignored its bitrate, the output is deleted and the promise
+ * rejects with an error whose `reason` is `'no-encoder'`.
  */
 export function compressVideo(source: Blob, options?: CompressVideoOptions): Promise<CompressVideoResult>;

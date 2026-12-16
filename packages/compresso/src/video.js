@@ -13,8 +13,10 @@
  * The rules:
  *   1. Never bigger: output is capped at the source's own size, and when
  *      nothing smaller is possible, the source itself is the answer.
- *   2. Without a size target, `quality` sets the bitrate as bits per pixel per
- *      frame, at the source's resolution and frame rate.
+ *   2. Without a size target, `quality` sets the bitrate at the source's
+ *      resolution and frame rate. Bits grow slower than pixels and frames (a
+ *      4K or 60 fps picture needs less per pixel than 1080p30), so the rate is
+ *      anchored at 1080p30 and scaled by a power of each (`qualityBitrate`).
  *   3. A size target is a ceiling. Its byte budget becomes a bitrate, and the
  *      resolution steps down a ladder of standard heights until each pixel
  *      gets enough bits to look clean, rather than blocky at full size.
@@ -31,8 +33,24 @@ const LADDER = [2160, 1440, 1080, 720, 540, 480, 360];
  * down the ladder looks better than going under it.
  */
 const MIN_BITS_PER_PIXEL = 0.07;
-/** Bits per pixel per frame at quality 1, in H.264 terms. */
-const BITS_PER_PIXEL_AT_FULL = 0.15;
+/**
+ * Bits per pixel per frame at quality 1 for a 1080p30 picture, in H.264
+ * terms. The default quality 0.8 gives 0.1, about 6.2 Mbps at 1080p30: the
+ * 6–7.8 Mbps that Apple's HLS Authoring Specification lists for its 1080p
+ * H.264 rungs, at the low end, since a sent clip need not stream.
+ */
+const BITS_PER_PIXEL_AT_FULL = 0.125;
+/** The picture `BITS_PER_PIXEL_AT_FULL` is set for: 1080p at 30 fps. */
+const REFERENCE = { pixels: 1920 * 1080, fps: 30 };
+/**
+ * How bits grow with pixels and with frames, as powers. Pixels to the 0.75
+ * (the common rule of thumb for bitrate ladders: 4K needs about 2.8x 1080p,
+ * not 4x; the same HLS spec's 720p rungs, 3–4.5 Mbps, sit on it). Frames to
+ * the 0.5, an estimate: at 60 fps each frame differs less from the last, so 60
+ * fps costs about 1.4x 30 fps, not 2x.
+ */
+const PIXEL_POWER = 0.75;
+const FPS_POWER = 0.5;
 /** Bits each codec needs for the same picture, relative to H.264. */
 const CODEC_COST = { h264: 1, vp9: 0.65, hevc: 0.6, av1: 0.55 };
 /** Frame rate a target caps at: 60 fps costs bits a sent clip rarely needs. */
@@ -82,7 +100,7 @@ export function fitVideo(source, recipe, overshoot = 1) {
   const full = scaled(source, recipe.maxLongEdge);
   const fps = Math.min(source.fps, recipe.maxFps ?? Infinity);
   const audioBitrate = audible ? copiedAudio || AUDIO_BITRATE : 0;
-  const videoBitrate = Math.round(BITS_PER_PIXEL_AT_FULL * quality * cost * full.width * full.height * fps);
+  const videoBitrate = qualityBitrate(full, fps, quality * cost);
   const bytes = bytesAt(videoBitrate, audioBitrate);
   const settings = (size, rate, video, audio, estimate) => ({
     codec,
@@ -153,6 +171,16 @@ export async function planVideo(host, recipe, { signal, onProgress } = {}) {
     settings = fitVideo(source, planned, overshoot);
     if (!settings) return keep(false);
   }
+}
+
+/**
+ * The video bitrate that gives `size` at `fps` the look `weight` (quality
+ * times the codec's cost) asks for: the 1080p30 rate, scaled by
+ * `PIXEL_POWER` and `FPS_POWER`.
+ */
+function qualityBitrate({ width, height }, fps, weight) {
+  const atReference = BITS_PER_PIXEL_AT_FULL * weight * REFERENCE.pixels * REFERENCE.fps;
+  return Math.round(atReference * ((width * height) / REFERENCE.pixels) ** PIXEL_POWER * (fps / REFERENCE.fps) ** FPS_POWER);
 }
 
 /**

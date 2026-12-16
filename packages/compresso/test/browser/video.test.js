@@ -8,12 +8,17 @@
  * planner's own rules are tested in Node by test/video.test.js.
  */
 import { describe, expect, it } from 'vitest';
-import { ALL_FORMATS, AudioBufferSource, BlobSource, BufferTarget, CanvasSink, CanvasSource, Input, Mp4OutputFormat, Output, Quality } from 'mediabunny';
+import { ALL_FORMATS, AudioBufferSource, canEncodeAudio, BlobSource, BufferTarget, CanvasSink, CanvasSource, Input, Mp4OutputFormat, Output, Quality } from 'mediabunny';
 import { canCompressVideo, compressVideo } from '../../src/compress-video.js';
 
 const MB = 1024 * 1024;
 const support = await canCompressVideo();
 const canRun = support.supported && support.codecs.includes('h264');
+/**
+ * The sound an Opus clip comes out with: AAC where this browser encodes AAC
+ * (only AAC plays in every MP4 player), else the Opus copied as is.
+ */
+const opusBecomes = (await canEncodeAudio('aac', { numberOfChannels: 2, sampleRate: 48_000 }).catch(() => false)) ? 'aac' : 'opus';
 /**
  * Whether this page can write OPFS files, which `storage: 'disk'` needs:
  * tried for real, since some test browsers have the API but refuse the write.
@@ -147,7 +152,7 @@ describe.runIf(canRun)('compressVideo', () => {
     expect(result.size).toBeLessThan(clip.size);
     expect([result.file.name, result.file.type]).toEqual(['clip.mp4', 'video/mp4']);
     const out = await probe(result.file);
-    expect(out).toMatchObject({ format: 'MP4', codec: 'avc', audio: 'opus', width: result.width, height: result.height });
+    expect(out).toMatchObject({ format: 'MP4', codec: 'avc', audio: opusBecomes, width: result.width, height: result.height });
     expect(out.seconds).toBeCloseTo(3, 0);
     // The Opus track was copied, so the plan budgeted its own bitrate.
     expect(result.settings.audioBitrate).toBeGreaterThan(64_000);
@@ -206,7 +211,7 @@ describe.runIf(canRun)('compressVideo', () => {
     const out = await probe(result.file);
     expect(out.seconds).toBeCloseTo(2, 1);
     expect(result.settings.fps).toBeLessThanOrEqual(30);
-    expect(out.audio).toBe('opus');
+    expect(out.audio).toBe(opusBecomes);
   }, 120_000);
 
   it('stops with an AbortError when cancelled', async () => {
@@ -225,7 +230,7 @@ describe.runIf(canRun && canWriteDisk)("compressVideo with storage: 'disk'", () 
     expect(result).toMatchObject({ kept: false, missedTarget: false });
     expect(result.size).toBeLessThanOrEqual(0.5 * MB);
     const out = await probe(result.file);
-    expect(out).toMatchObject({ format: 'MP4', codec: 'avc', audio: 'opus' });
+    expect(out).toMatchObject({ format: 'MP4', codec: 'avc', audio: opusBecomes });
     expect(out.seconds).toBeCloseTo(2, 0);
     // Exactly one new file: the result. A discarded first pass is deleted.
     const added = (await diskOutputs()).filter((name) => !before.includes(name));
