@@ -6,6 +6,8 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ## [Unreleased]
 
+## [1.1.0-beta.3] — 2026-12-16
+
 ### Added
 - **`compresso.js/video`: make a video fit, in the browser.**
   `compressVideo(file, { maxSizeMB, quality, maxLongEdge, maxFps, audio, codecs })`
@@ -764,7 +766,8 @@ Initial release.
 - `format: 'auto'` (AVIF → WebP → JPEG), `maxSizeMB` target via quality binary search,
   progress callbacks, `AbortSignal` support, and TypeScript types.
 
-[Unreleased]: https://github.com/iziuqo/compresso/compare/v1.1.0-beta.2...HEAD
+[Unreleased]: https://github.com/iziuqo/compresso/compare/v1.1.0-beta.3...HEAD
+[1.1.0-beta.3]: https://github.com/iziuqo/compresso/compare/v1.1.0-beta.2...v1.1.0-beta.3
 [1.1.0-beta.2]: https://github.com/iziuqo/compresso/compare/v1.1.0-beta.1...v1.1.0-beta.2
 [1.1.0-beta.1]: https://github.com/iziuqo/compresso/compare/v1.0.3...v1.1.0-beta.1
 [1.0.3]: https://github.com/iziuqo/compresso/compare/v1.0.2...v1.0.3

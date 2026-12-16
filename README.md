@@ -35,7 +35,8 @@
 </p>
 
 <p align="center">
-  <a href="https://compresso.izaias.xyz/compresso"><strong>▶ Try the live demo</strong></a> ·
+  <a href="https://compresso.izaias.xyz/image/"><strong>▶ Try the live demo</strong></a> ·
+  <a href="https://compresso.izaias.xyz/video/"><strong>▶ Try video</strong></a> ·
   <a href="https://compresso.izaias.xyz/docs">Documentation</a> ·
   <a href="https://compresso.izaias.xyz/en/compare/">Compare</a> ·
   <a href="https://compresso.izaias.xyz/en/faq/">FAQ</a> ·
@@ -45,7 +46,7 @@
 
 <!-- Recorded from the live demo with the app store sample photos (no people or brands). -->
 <p align="center">
-  <a href="https://compresso.izaias.xyz/compresso">
+  <a href="https://compresso.izaias.xyz/image/">
     <img src=".github/assets/demo.gif" alt="Six photos dropped into the Compresso web app shrink by 59–82% in the browser, with a before/after slider" width="800" />
   </a>
 </p>
@@ -186,6 +187,23 @@ pool.destroy();
 - **Clear states.** Cancel with an `AbortSignal` as `signal`. After `pool.destroy()`, a call rejects at once with `code: 'destroyed'`, so a React StrictMode double mount leaves no promise pending.
 
 Full API (`createPool` options, `pool.stats()`, CSP requirements) is in the [package README](packages/compresso/README.md#batch--workers).
+
+## Video in the browser
+
+New in `1.1.0-beta.3` (`npm i compresso.js@next mediabunny`): `compresso.js/video` makes a clip
+fit a size limit with WebCodecs, in at most two encodes, never bigger than the source, with no
+server. Try it at [compresso.izaias.xyz/video](https://compresso.izaias.xyz/video/).
+
+```js
+import { canCompressVideo, compressVideo } from 'compresso.js/video';
+
+if ((await canCompressVideo(clip)).supported) {
+  const { file, missedTarget } = await compressVideo(clip, { maxSizeMB: 8 });
+}
+```
+
+Codecs, sound, big files and phone clips are covered in the
+[package README](packages/compresso/README.md#video-in-the-browser).
 
 ## API
 
