@@ -418,7 +418,8 @@ recipe)` is the pure first step on its own, for hosts that run their own encode 
 
 ### Video in the browser
 
-> **Not released yet.** `compresso.js/video` lands in the next minor version.
+> **Prerelease.** `compresso.js/video` is in `1.1.0-beta.3` on the `next` tag:
+> `npm i compresso.js@next mediabunny`.
 
 `compresso.js/video` is the browser host for the video planner: WebCodecs encodes, through
 [Mediabunny](https://mediabunny.dev), an optional peer you install yourself (`npm i mediabunny`,
