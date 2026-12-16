@@ -10,13 +10,13 @@ Small image optimizer that runs entirely in the browser, with no runtime depende
 
 **Under 7 KB gzipped** · **No runtime dependencies in the core** · **HEIC/HEIF input (optional decoder)** · **Parallel Web Worker batching** · **Never bigger when it picks the format**
 
-[Website](https://compresso.izaias.xyz) · [Live demo](https://compresso.izaias.xyz/compresso) · [Documentation](https://compresso.izaias.xyz/docs) · [FAQ](https://compresso.izaias.xyz/en/faq/) · [Compare](https://compresso.izaias.xyz/en/compare/) · [GitHub](https://github.com/iziuqo/compresso)
+[Website](https://compresso.izaias.xyz) · [Live demo](https://compresso.izaias.xyz/image/) · [Video demo](https://compresso.izaias.xyz/video/) · [Documentation](https://compresso.izaias.xyz/docs) · [FAQ](https://compresso.izaias.xyz/en/faq/) · [Compare](https://compresso.izaias.xyz/en/compare/) · [GitHub](https://github.com/iziuqo/compresso)
 
 <!-- The same compressor as a free phone app. npm needs absolute image URLs. -->
 <a href="https://apps.apple.com/app/id6829326032"><img src="https://raw.githubusercontent.com/iziuqo/compresso/main/.github/assets/app-store-badge.svg" alt="Download on the App Store" height="40" /></a>
 <a href="https://play.google.com/store/apps/details?id=xyz.izaias.compresso"><img src="https://raw.githubusercontent.com/iziuqo/compresso/main/.github/assets/google-play-badge.png" alt="Get it on Google Play" height="40" /></a>
 
-[![Six photos shrink by 59–82% in the Compresso web app, with a before/after slider](https://raw.githubusercontent.com/iziuqo/compresso/main/.github/assets/demo.gif)](https://compresso.izaias.xyz/compresso)
+[![Six photos shrink by 59–82% in the Compresso web app, with a before/after slider](https://raw.githubusercontent.com/iziuqo/compresso/main/.github/assets/demo.gif)](https://compresso.izaias.xyz/image/)
 
 ## Why Compresso
 
@@ -420,7 +420,7 @@ recipe)` is the pure first step on its own, for hosts that run their own encode 
 
 > **Prerelease.** `compresso.js/video` is in `1.1.0-beta.3` on the `next` tag:
 > `npm i compresso.js@next mediabunny`. Try it in the free web app:
-> [compresso.izaias.xyz/video](https://compresso.izaias.xyz/video).
+> [compresso.izaias.xyz/video](https://compresso.izaias.xyz/video/).
 
 `compresso.js/video` is the browser host for the video planner: WebCodecs encodes, through
 [Mediabunny](https://mediabunny.dev), an optional peer you install yourself (`npm i mediabunny`,
