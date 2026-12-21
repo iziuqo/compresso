@@ -11,10 +11,23 @@
  * loaded on the first call, never bundled here, so the entry stays a few KB
  * and apps that never touch video never load it.
  *
- * Sound is copied as is when MP4 can hold it (AAC, Opus, MP3 and more), since
- * Chromium and Firefox have no AAC encoder and a copy costs no quality; the
- * planner is told its bitrate (`VideoSource.audioBitrate`) and budgets for
- * it. Sound MP4 can't hold is re-encoded at the bitrate the planner chose.
+ * Sound: AAC is copied as is (a copy costs no quality), and the planner is
+ * told its bitrate (`VideoSource.audioBitrate`) to budget for it. Any other
+ * sound is re-encoded to AAC where the browser has an AAC encoder, since only
+ * AAC plays in every MP4 player (Opus in MP4 doesn't on iOS before 18). Where
+ * it has none (Firefox, Linux Chromium), sound MP4 can hold is copied, which
+ * plays in the browser that made it, and the rest is re-encoded to whatever
+ * the browser can, at the bitrate the planner chose.
+ *
+ * Trust, but verify: some encoders ignore the bitrate they are given (Safari
+ * on iOS 16.4–17.x lands at 21–74 times it) or emit no picture at all (iOS
+ * 16.4), as measured on real iPhones. `canCompressVideo` runs a two-second
+ * test encode once a page and reports such a browser as `'no-encoder'`, and
+ * every finished encode is read back: an output without a picture is deleted
+ * and the job rejects (only browsers that passed the test encode get this
+ * far, so the file is to blame). One that is merely bigger than planned is
+ * the planner's to correct, or it keeps the source. A broken file is never
+ * returned.
  *
  * Big files: the source is read in place, a slice at a time, never
  * loaded whole. The output goes to memory for a small source, and for a big
@@ -31,6 +44,18 @@ const MB = 1024 * 1024;
 const CODECS = { h264: 'avc', hevc: 'hevc', vp9: 'vp9', av1: 'av1' };
 /** The size `canCompressVideo()` checks an encoder at when given no source: 1080p. */
 const PROBE_SIZE = { width: 1920, height: 1080 };
+/** The codecs written when none are asked for: H.264 plays everywhere. */
+const DEFAULT_CODECS = ['h264'];
+/**
+ * A test encode this many times bigger than asked is an encoder ignoring its
+ * bitrate. On real devices, honest encoders landed at 0.6–2 times the bitrate
+ * asked (2 on Chrome for Android at 60 fps; the test runs at 30) and broken
+ * ones at 21–74 times (iOS 17.3, 16.4.1), so 4 separates them with room on
+ * both sides.
+ */
+const RUNAWAY = 4;
+/** The test encode: 2 s of 720p at 30 fps, asked for 1 Mbps, the size the faults above were measured at. */
+const TEST_ENCODE = { width: 1280, height: 720, fps: 30, frames: 60, bitrate: 1_000_000 };
 /** Packets read to estimate a track's frame rate and bitrate. */
 const STATS_PACKETS = 300;
 /** The output's MIME type. */
@@ -62,11 +87,11 @@ const missingWebCodecs = () =>
   typeof VideoEncoder === 'function' && typeof VideoDecoder === 'function' ? null : 'no-webcodecs';
 
 /**
- * Whether this browser can compress video, and with which codecs, without
- * encoding anything. With a `source`, also whether it can decode that file
- * and encode at its size. See types/video.d.ts.
+ * Whether this browser can compress video, and with which codecs. With a
+ * `source`, also whether it can decode that file and encode at its size. The
+ * first call per codec runs the test encode. See types/video.d.ts.
  */
-export async function canCompressVideo(source, { codecs = Object.keys(CODECS) } = {}) {
+export async function canCompressVideo(source, { codecs = DEFAULT_CODECS } = {}) {
   const no = (reason) => ({ supported: false, codecs: [], reason });
   const missing = missingWebCodecs();
   if (missing) return no(missing);
@@ -92,17 +117,64 @@ export async function canCompressVideo(source, { codecs = Object.keys(CODECS) } 
   }
   const writable = [];
   for (const codec of codecs) {
-    if (CODECS[codec] && (await mb.canEncodeVideo(CODECS[codec], size))) writable.push(codec);
+    if (CODECS[codec] && (await mb.canEncodeVideo(CODECS[codec], size)) && (await keepsBitrate(mb, codec))) writable.push(codec);
   }
   return writable.length ? { supported: true, codecs: writable, reason: null } : no('no-encoder');
 }
+
+/** One test encode per codec per page: the promise of whether it kept its bitrate. */
+const testEncodes = new Map();
+/** Whether this browser's `codec` encoder makes a picture near the bitrate it is asked for. */
+function keepsBitrate(mb, codec) {
+  if (!testEncodes.has(codec)) testEncodes.set(codec, testEncode(mb, CODECS[codec]).catch(() => false));
+  return testEncodes.get(codec);
+}
+
+/**
+ * Encodes `TEST_ENCODE` the way a job does (constant bitrate, into an MP4)
+ * and checks it came out with packets and under `RUNAWAY` times the bitrate.
+ * The picture is a sliding gradient with fresh grain on every frame, which
+ * compresses like camera footage: a repeated frame would be predicted away
+ * and hide the fault, and pure noise can't be compressed by any encoder.
+ * Frames go in one at a time, awaited, so the page never blocks.
+ */
+async function testEncode(mb, codec) {
+  const { width, height, fps, frames, bitrate } = TEST_ENCODE;
+  const target = new mb.BufferTarget();
+  const output = new mb.Output({ format: new mb.Mp4OutputFormat(), target });
+  const source = new mb.VideoSampleSource({ codec, quality: new mb.Quality({ bitrate, bitrateMode: 'constant' }) });
+  output.addVideoTrack(source, { frameRate: fps });
+  await output.start();
+  const luma = width * height;
+  const pixels = new Uint8Array(luma * 1.5).fill(128); // I420: grey chroma
+  const grain = new Uint8Array(4096).map(() => Math.random() * 12); // a tile, offset per frame: cheap fresh grain
+  let packets = 0;
+  for (let frame = 0; frame < frames; frame++) {
+    for (let i = 0; i < luma; i++) pixels[i] = (((i % width) + frame * 8) >> 3) + 64 + grain[(i * 7 + frame * 613) & 4095];
+    const sample = new mb.VideoSample(pixels, { format: 'I420', codedWidth: width, codedHeight: height, timestamp: frame / fps, duration: 1 / fps });
+    await source.add(sample);
+    sample.close();
+  }
+  await output.finalize();
+  const input = new mb.Input({ source: new mb.BufferSource(target.buffer), formats: mb.ALL_FORMATS });
+  try {
+    packets = (await (await input.getPrimaryVideoTrack())?.computePacketStats())?.packetCount ?? 0;
+  } finally {
+    input.dispose?.();
+  }
+  const bytesAsked = (bitrate * frames) / fps / 8;
+  return packets > 0 && target.buffer.byteLength <= RUNAWAY * bytesAsked;
+}
+
+/** The error for an encoder that made nothing usable, with the `canCompressVideo` reason. */
+const brokenEncoder = (why) => Object.assign(new Error(`compressVideo: this browser's video encoder ${why}`), { reason: 'no-encoder' });
 
 /**
  * Make `source` fit: at or under `maxSizeMB` when given, never bigger than
  * the source, as MP4. See types/video.d.ts for the options and the result.
  */
 export async function compressVideo(source, options = {}) {
-  const { maxSizeMB, quality, maxLongEdge, maxFps, audio = true, codecs = ['h264'], storage = 'auto', signal, onProgress } = options;
+  const { maxSizeMB, quality, maxLongEdge, maxFps, audio = true, codecs = DEFAULT_CODECS, storage = 'auto', signal, onProgress } = options;
   const missing = missingWebCodecs();
   if (missing) throw new Error('compresso.js/video needs WebCodecs, which this browser does not have');
   throwIfAborted(signal);
@@ -140,8 +212,15 @@ async function browserHost(mb, input, source, preferred, withAudio, storage) {
   if (!video) throw new TypeError('compressVideo: the file has no video track');
   const track = await input.getPrimaryAudioTrack();
   const sound = withAudio ? track : null;
-  // A track MP4 holds is copied as is, so the plan budgets its own bitrate.
-  const copiesSound = !!sound && new mb.Mp4OutputFormat().getSupportedAudioCodecs().includes(sound.codec);
+  // AAC is copied; other sound becomes AAC where it can (see the header).
+  // A copied track keeps its own bitrate, which the plan budgets for.
+  // Re-encoding needs a decoder too: Mediabunny silently drops a track it
+  // can't decode, so sound the browser can't read (AC-3 in most) is copied.
+  const reencodesToAac = !!sound
+    && (await mb.canEncodeAudio('aac', { numberOfChannels: sound.numberOfChannels, sampleRate: sound.sampleRate }))
+    && (await sound.canDecode());
+  const mp4Holds = !!sound && new mb.Mp4OutputFormat().getSupportedAudioCodecs().includes(sound.codec);
+  const copiesSound = sound?.codec === 'aac' || (!reencodesToAac && mp4Holds);
   const { averagePacketRate: fps } = await video.computePacketStats(STATS_PACKETS);
   const facts = {
     width: video.displayWidth,
@@ -153,7 +232,7 @@ async function browserHost(mb, input, source, preferred, withAudio, storage) {
     audioBitrate: copiesSound ? Math.ceil((await sound.computePacketStats(STATS_PACKETS)).averageBitrate) : undefined,
   };
   const codecs = (await canCompressVideo(null, { codecs: preferred })).codecs;
-  if (!codecs.length) throw new Error('compressVideo: this browser has no encoder for the codecs asked for');
+  if (!codecs.length) throw brokenEncoder('can\'t write the codecs asked for');
   const folder = await outputFolder(storage, source.size);
   const name = `${(source.name ?? 'video').replace(/\.[^.]+$/, '')}.mp4`;
   /** How to delete each disk output this host made, by its File. */
@@ -207,7 +286,7 @@ async function browserHost(mb, input, source, preferred, withAudio, storage) {
     // MP4 with no sound, which is smaller still: `audio: false` always holds.
     keep: async () =>
       withAudio || !track
-        ? source instanceof File ? source : new File([source], 'video', { type: source.type })
+        ? source instanceof File ? source : new File([source], source.name ?? 'video', { type: source.type })
         : convert({}, { discard: true }),
     async encode(settings, options) {
       const file = await convert(
@@ -222,13 +301,42 @@ async function browserHost(mb, input, source, preferred, withAudio, storage) {
         },
         !settings.audioBitrate
           ? { discard: true }
-          : copiesSound ? {} : { quality: new mb.Quality({ bitrate: settings.audioBitrate }) },
+          : copiesSound ? {} : { codec: reencodesToAac ? 'aac' : undefined, quality: new mb.Quality({ bitrate: settings.audioBitrate }) },
         options,
       );
+      // The encoder passed its test encode (only such codecs are planned
+      // for), so a missing picture is this file's fault: a cut-off clip did
+      // it on iOS 26. Size alone is never refused: the planner corrects an
+      // overshoot, or keeps the source.
+      const broken = await missingPicture(mb, file, facts.durationMs);
+      if (broken) {
+        await removers.get(file)?.();
+        throw new Error(`compressVideo: the encoder ${broken}; the file may be damaged`);
+      }
       return { result: file, bytes: file.size };
     },
     discard: (file) => removers.get(file)?.(),
   };
+}
+
+/**
+ * Why `file` has no usable picture, or null when it has one: it must hold a
+ * video track with packets, at least half as long as the source. Half, not
+ * all: a cut-off source's own index can promise more than it holds, and
+ * what this catches is an encoder that made next to nothing.
+ */
+async function missingPicture(mb, file, sourceMs) {
+  const input = new mb.Input({ source: new mb.BlobSource(file), formats: mb.ALL_FORMATS });
+  try {
+    const track = await input.getPrimaryVideoTrack();
+    if (!track || !(await track.computePacketStats()).packetCount) return 'made no picture';
+    const ms = (await track.computeDuration()) * 1000;
+    return ms >= sourceMs / 2 ? null : `made ${Math.round(ms)} ms of picture for ${Math.round(sourceMs)} ms`;
+  } catch {
+    return 'made a file it can\'t read back';
+  } finally {
+    input.dispose?.();
+  }
 }
 
 /**

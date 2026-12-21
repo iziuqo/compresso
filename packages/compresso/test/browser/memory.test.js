@@ -55,7 +55,9 @@ describe('compress() on the main thread frees what it drew', () => {
       await settle(compress(photo, { maxWidth: i % 2 ? 320 : undefined, maxSizeMB: i % 3 ? undefined : 0.02 }));
     }
     expect(holdingPixels()).toEqual([]);
-  });
+  // 40 photos take 6–11 s alone in CI's WebKit, and up to 18 s while
+  // video.test.js runs its test encodes in the same engine at the same time.
+  }, 30_000);
 
   it('frees them when a job fails after decoding, or is aborted', async () => {
     const holdingPixels = watchCanvases();

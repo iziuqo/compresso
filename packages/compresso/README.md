@@ -418,7 +418,7 @@ recipe)` is the pure first step on its own, for hosts that run their own encode 
 
 ### Video in the browser
 
-> **Prerelease.** `compresso.js/video` is in `1.1.0-beta.3` on the `next` tag:
+> **Prerelease.** `compresso.js/video` is in `1.1.0-beta.4` on the `next` tag:
 > `npm i compresso.js@next mediabunny`. Try it in the free web app:
 > [compresso.izaias.xyz/video](https://compresso.izaias.xyz/video/).
 
@@ -437,11 +437,17 @@ if (support.supported) {
 ```
 
 H.264 is the default, since every player and upload form takes it; pass `codecs: ['av1', 'h264']`
-to prefer a smaller codec where the browser encodes it. Sound is copied as is when MP4 holds it
-(AAC, Opus, MP3), since Chromium and Firefox have no AAC encoder, and the plan budgets for its
-bitrate; `audio: false` drops it. As with photos, the result is never bigger than the source, and
+to prefer a smaller codec where the browser encodes it. AAC sound is copied as is and the plan
+budgets for its bitrate; other sound (Opus, MP3) becomes AAC where the browser encodes AAC and can decode it, since
+only AAC plays in every MP4 player, and is copied where it doesn't (Firefox, Linux Chromium);
+`audio: false` drops it. As with photos, the result is never bigger than the source, and
 `missedTarget` says when `maxSizeMB` was out of reach. `canCompressVideo()` never rejects: without
-WebCodecs, an encoder or Mediabunny, it says why in `reason`. The entry is under 2.5 KB of its own.
+WebCodecs, a working encoder or Mediabunny, it says why in `reason`. Working is tested: the first
+call runs a two-second test encode, and a browser whose encoder ignores its bitrate (Safari on
+iOS 16.4–17.x) gets `'no-encoder'`. Every output is also read back, so a file with no picture is
+never returned: the job rejects instead (the file is damaged). Without a size target, the
+bitrate is about 6 Mbps for 1080p at 30 fps and grows slower than pixels and frames, so a phone's
+1080p60 or 4K clip shrinks too. The entry is about 3 KB of its own (Mediabunny, which does the reading and writing, is the app's own install).
 
 Big clips are fine: the source is read a slice at a time, never loaded whole, and for a source
 over 128 MB the output streams to the origin private file system (OPFS) instead of memory, still

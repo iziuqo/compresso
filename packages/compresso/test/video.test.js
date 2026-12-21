@@ -52,7 +52,20 @@ describe('fitVideo', () => {
   it('without a target, keeps the size and frame rate and sets bits by quality', () => {
     const out = fitVideo(clip({ width: 1920, height: 1080 }), h264({ quality: 0.8 }));
     expect(out).toMatchObject({ codec: 'h264', width: 1920, height: 1080, fps: 30, audioBitrate: 96_000 });
-    expect(out.videoBitrate).toBe(Math.round(0.15 * 0.8 * 1920 * 1080 * 30));
+    // 0.1 bits per pixel per frame at 1080p30: about 6.2 Mbps.
+    expect(out.videoBitrate).toBe(Math.round(0.125 * 0.8 * 1920 * 1080 * 30));
+  });
+
+  it('gives bigger and faster pictures fewer bits per pixel, so a phone clip shrinks', () => {
+    const at = (width, height, fps) => fitVideo(clip({ width, height, fps, originalSize: 10_000 * MB }), h264()).videoBitrate;
+    const anchor = at(1920, 1080, 30);
+    expect(at(3840, 2160, 30) / anchor).toBeCloseTo(4 ** 0.75, 2);
+    expect(at(1920, 1080, 60) / anchor).toBeCloseTo(2 ** 0.5, 2);
+    // A typical iPhone 1080p60 HEVC clip at 14 Mbps, 8 s: H.264 out is well under the source.
+    const phone = clip({ width: 1080, height: 1920, fps: 60, durationMs: 8000, originalSize: 14_412_359, audioBitrate: 128_000 });
+    expect(fitVideo(phone, h264()).bytes).toBeLessThan(0.7 * phone.originalSize);
+    // A clip already at about 5 Mbps 1080p30 has nothing to give: keep it.
+    expect(fitVideo(clip({ width: 1920, height: 1080, durationMs: 10_000, originalSize: 5_000_000 * 10 / 8 }), h264())).toBeNull();
   });
 
   it('caps the long edge and frame rate, keeping even dimensions and the aspect ratio', () => {
@@ -132,6 +145,17 @@ describe('fitVideo', () => {
 });
 
 describe('planVideo', () => {
+  it('without a target, corrects an encoder that writes twice the bitrate asked, instead of keeping the source', async () => {
+    // A 1080p60 phone clip at 14 Mbps; the encoder doubles every bitrate, as Chrome on Android did at 60 fps.
+    const phone = clip({ width: 1080, height: 1920, fps: 60, durationMs: 8000, originalSize: 14_412_359 });
+    const { host, calls } = fakeHost(phone, { overshoot: () => 2 });
+    const { kept, result } = await planVideo(host, h264());
+    expect(kept).toBe(false);
+    expect(calls.encodes).toHaveLength(2);
+    expect(calls.encodes[1].videoBitrate).toBe(Math.round(calls.encodes[0].videoBitrate / 2));
+    expect(result.bytes).toBeLessThan(phone.originalSize);
+  });
+
   it('encodes once when the encoder lands on target', async () => {
     const { host, calls } = fakeHost(clip(), { codecs: ['hevc', 'h264'] });
     const out = await planVideo(host, { codecs: ['hevc'], targetBytes: 10 * MB });

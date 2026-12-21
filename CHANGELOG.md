@@ -6,6 +6,41 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ## [Unreleased]
 
+## [1.1.0-beta.4] — 2026-12-21
+
+### Fixed
+- **`compresso.js/video` never returns a broken file.** Real-device tests
+  found Safari on iOS 16.4 writing an MP4 with sound and no picture (reported
+  as a 99% saving), and Safari on iOS 16.4–17.x landing at 21–74 times the
+  bitrate asked, so every clip came back unchanged or missed its target.
+  `canCompressVideo` now runs a two-second test encode once a page and says
+  `'no-encoder'` for such a browser, and every encode is read back: one with
+  no picture is deleted and the job rejects, as a damaged file. One that is
+  only bigger than planned is corrected, or the source is kept. The video
+  entry grows by about
+  0.7 KB gzipped for the test encode and the read-back (budget 3.2 KB).
+- **Sound plays everywhere.** Opus and other non-AAC sound is re-encoded to
+  AAC where the browser has an AAC encoder (Safari, Chrome on Windows, macOS
+  and Android), instead of copied into the MP4, where iOS before 18 can't
+  play it. Browsers without one still copy it, and so does any browser for
+  sound it can't decode (AC-3 in most).
+- `canCompressVideo()` checks H.264 by default, as `compressVideo` writes it;
+  before, a browser with only a VP9 encoder was told "supported" and the job
+  then failed. A kept source File from another window (an iframe) keeps its
+  name, instead of being called `video`.
+
+### Changed
+- **Video without a size target: phone clips shrink.** The quality bitrate
+  is anchored at 1080p30 (about 6.2 Mbps at the default quality, the low end
+  of Apple's HLS 1080p H.264 rungs) and grows with pixels to the 0.75 and
+  frame rate to the 0.5, instead of linearly. A typical iPhone 1080p60 HEVC
+  clip at 14 Mbps came back unchanged; it now shrinks by about 40%. This
+  changes `fitVideo` for every host, the Compresso apps included.
+- **An encoder that overshoots no longer makes Auto keep the source.** The
+  correction pass now asks for proportionally fewer bits without a target
+  too. Chrome on Android wrote 60 fps phone clips at about twice the bitrate
+  asked, so the second plan priced itself above the source and gave it back.
+
 ## [1.1.0-beta.3] — 2026-12-16
 
 ### Added
@@ -766,7 +801,8 @@ Initial release.
 - `format: 'auto'` (AVIF → WebP → JPEG), `maxSizeMB` target via quality binary search,
   progress callbacks, `AbortSignal` support, and TypeScript types.
 
-[Unreleased]: https://github.com/iziuqo/compresso/compare/v1.1.0-beta.3...HEAD
+[Unreleased]: https://github.com/iziuqo/compresso/compare/v1.1.0-beta.4...HEAD
+[1.1.0-beta.4]: https://github.com/iziuqo/compresso/compare/v1.1.0-beta.3...v1.1.0-beta.4
 [1.1.0-beta.3]: https://github.com/iziuqo/compresso/compare/v1.1.0-beta.2...v1.1.0-beta.3
 [1.1.0-beta.2]: https://github.com/iziuqo/compresso/compare/v1.1.0-beta.1...v1.1.0-beta.2
 [1.1.0-beta.1]: https://github.com/iziuqo/compresso/compare/v1.0.3...v1.1.0-beta.1
