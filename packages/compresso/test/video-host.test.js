@@ -14,8 +14,11 @@ let fault;
 let testEncodeRunsAway;
 /** What each fake MP4 holds, by its byte length (the fake's files are opaque bytes). */
 const contents = new Map();
-/** The fake OPFS-free outputs deleted so far: none must survive a broken encode. */
+/** The fake outputs made so far (test encodes included). */
 let made;
+/** The source's sound track (null: none), and the sound option each conversion got. */
+let sound;
+let soundOptions;
 
 /** A fake MP4 of `bytes` bytes holding `packets` video packets over `seconds`. */
 function fakeMp4(bytes, packets, seconds) {
@@ -27,7 +30,7 @@ function fakeMp4(bytes, packets, seconds) {
 vi.mock('mediabunny', () => {
   class Quality { constructor({ bitrate }) { this.bitrate = bitrate; } }
   class BufferTarget { buffer = null; }
-  class Mp4OutputFormat { getSupportedAudioCodecs() { return ['aac', 'opus']; } }
+  class Mp4OutputFormat { getSupportedAudioCodecs() { return ['aac', 'opus', 'ac3']; } }
   class BlobSource { constructor(blob) { this.bytes = blob.size; } }
   class BufferSource { constructor(buffer) { this.bytes = buffer.byteLength; } }
   /** The source clip is 10 s; any other size is a fake output looked up in `contents`. */
@@ -41,7 +44,7 @@ vi.mock('mediabunny', () => {
         computeDuration: async () => seconds,
       };
     }
-    async getPrimaryAudioTrack() { return null; }
+    async getPrimaryAudioTrack() { return sound; }
     async computeDuration() { return this.held.seconds; }
     dispose() {}
   }
@@ -57,7 +60,8 @@ vi.mock('mediabunny', () => {
   class VideoSampleSource { async add() {} }
   class VideoSample { close() {} }
   const Conversion = {
-    async init({ output, video }) {
+    async init({ output, video, audio }) {
+      soundOptions.push(audio);
       return {
         isValid: true, discardedTracks: [],
         async execute() {
@@ -88,6 +92,8 @@ beforeEach(() => {
   fault = null;
   testEncodeRunsAway = false;
   made = [];
+  sound = null;
+  soundOptions = [];
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -100,16 +106,25 @@ describe('compressVideo with a broken encoder', () => {
     expect(result.size).toBeLessThan(16 * MB);
   });
 
-  it('never returns a file with no picture, nor one that ran away from its bitrate', async () => {
-    // The test encode passed here, so the file is blamed (no reason); where it
-    // fails too, canCompressVideo already said no-encoder (next test).
-    for (const [kind, why] of [['no-picture', /made no picture; the file may be damaged/], ['runaway', /ignored its bitrate .*; the file may be damaged/]]) {
-      const { compressVideo } = await load();
-      fault = kind;
-      const error = await compressVideo(source()).catch((e) => e);
-      expect(error.message).toMatch(why);
-      expect(error.reason).toBeUndefined();
-    }
+  it('never returns a file with no picture, and blames the file', async () => {
+    // The test encode passed, so the file is to blame (no reason); a browser
+    // whose test encode fails never gets this far (next test).
+    const { compressVideo } = await load();
+    fault = 'no-picture';
+    const error = await compressVideo(source()).catch((e) => e);
+    expect(error.message).toMatch(/made no picture; the file may be damaged/);
+    expect(error.reason).toBeUndefined();
+  });
+
+  it('never rejects an honest encoder for size alone: the planner corrects it', async () => {
+    // Chrome on Android overshoots about 2 times at 60 fps; a faster clip
+    // could pass 4. The second pass divides the bitrate by the overshoot,
+    // and the never-bigger rule keeps the source if that misses too.
+    const { compressVideo } = await load();
+    fault = 'runaway';
+    const result = await compressVideo(source());
+    expect(result.size).toBeLessThanOrEqual(16 * MB);
+    expect(soundOptions).toHaveLength(2); // two encodes: the second corrected
   });
 
   it('says no-encoder up front when the test encode runs away, and does it once a page', async () => {
@@ -119,6 +134,18 @@ describe('compressVideo with a broken encoder', () => {
     expect(await canCompressVideo(source())).toMatchObject({ reason: 'no-encoder' });
     await expect(compressVideo(source())).rejects.toMatchObject({ reason: 'no-encoder' });
     expect(made).toHaveLength(1); // one test encode, however often it is asked
+  });
+
+  it('copies sound the browser can\'t decode, instead of dropping it', async () => {
+    // Re-encoding to AAC needs a decoder: Mediabunny drops a track it can't
+    // decode without an error, which would leave a silent MP4.
+    const { compressVideo } = await load();
+    sound = {
+      codec: 'ac3', numberOfChannels: 2, sampleRate: 48_000, canDecode: async () => false,
+      computePacketStats: async () => ({ averageBitrate: 192_000 }),
+    };
+    await compressVideo(source());
+    expect(soundOptions.at(-1)).toEqual({});
   });
 
   it('checks H.264 only unless asked for more', async () => {

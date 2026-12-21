@@ -445,7 +445,7 @@ only AAC plays in every MP4 player, and is copied where it doesn't (Firefox, Lin
 WebCodecs, a working encoder or Mediabunny, it says why in `reason`. Working is tested: the first
 call runs a two-second test encode, and a browser whose encoder ignores its bitrate (Safari on
 iOS 16.4–17.x) gets `'no-encoder'`. Every output is also read back, so a file with no picture is
-never returned: the job rejects instead (with `reason: 'no-encoder'` when the browser is to blame). Without a size target, the
+never returned: the job rejects instead (the file is damaged). Without a size target, the
 bitrate is about 6 Mbps for 1080p at 30 fps and grows slower than pixels and frames, so a phone's
 1080p60 or 4K clip shrinks too. The entry is about 3 KB of its own (Mediabunny, which does the reading and writing, is the app's own install).
 

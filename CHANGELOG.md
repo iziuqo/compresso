@@ -13,17 +13,19 @@ All notable changes to `compresso.js` are documented here. The format is based o
   bitrate asked, so every clip came back unchanged or missed its target.
   `canCompressVideo` now runs a two-second test encode once a page and says
   `'no-encoder'` for such a browser, and every encode is read back: one with
-  no picture, or over 4 times its planned size, is deleted and the job
-  rejects: with `reason: 'no-encoder'` when the test encode fails too, and
-  as a damaged file otherwise. The video entry grows by about
+  no picture is deleted and the job rejects, as a damaged file. One that is
+  only bigger than planned is corrected, or the source is kept. The video
+  entry grows by about
   0.7 KB gzipped for the test encode and the read-back (budget 3.2 KB).
 - **Sound plays everywhere.** Opus and other non-AAC sound is re-encoded to
   AAC where the browser has an AAC encoder (Safari, Chrome on Windows, macOS
   and Android), instead of copied into the MP4, where iOS before 18 can't
-  play it. Browsers without one still copy it.
+  play it. Browsers without one still copy it, and so does any browser for
+  sound it can't decode (AC-3 in most), which was dropped silently before.
 - `canCompressVideo()` checks H.264 by default, as `compressVideo` writes it;
   before, a browser with only a VP9 encoder was told "supported" and the job
-  then failed. A kept Blob source is named after it, not `video`.
+  then failed. A kept source File from another window (an iframe) keeps its
+  name, instead of being called `video`.
 
 ### Changed
 - **Video without a size target: phone clips shrink.** The quality bitrate

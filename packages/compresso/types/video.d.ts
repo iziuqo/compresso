@@ -123,9 +123,9 @@ export interface CompressVideoResult {
  * Make a video fit: at or under `maxSizeMB` when given, never bigger than the
  * source, as MP4, in at most two encodes. Reads MP4, MOV, WebM, MKV and more.
  * Rejects when this browser can't (check `canCompressVideo` first). Every
- * encode is read back before it is returned: when the browser's encoder made
- * no picture, or ignored its bitrate, the output is deleted and the promise
- * rejects; the error's `reason` is `'no-encoder'` when the browser's test
- * encode fails too, and absent when the file itself is to blame (damaged).
+ * encode is read back before it is returned: when it has no picture, the
+ * output is deleted and the promise rejects with no `reason` (the file is
+ * damaged: a browser whose encoder fails is refused up front, with
+ * `reason: 'no-encoder'`).
  */
 export function compressVideo(source: Blob, options?: CompressVideoOptions): Promise<CompressVideoResult>;

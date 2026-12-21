@@ -23,10 +23,11 @@
  * on iOS 16.4–17.x lands at 21–74 times it) or emit no picture at all (iOS
  * 16.4), as measured on real iPhones. `canCompressVideo` runs a two-second
  * test encode once a page and reports such a browser as `'no-encoder'`, and
- * every finished encode is read back: an output without a picture, or far
- * bigger than planned, is deleted and the job rejects, with `reason:
- * 'no-encoder'` when the test encode fails too (else the file is to blame).
- * A broken file is never returned.
+ * every finished encode is read back: an output without a picture is deleted
+ * and the job rejects (only browsers that passed the test encode get this
+ * far, so the file is to blame). One that is merely bigger than planned is
+ * the planner's to correct, or it keeps the source. A broken file is never
+ * returned.
  *
  * Big files: the source is read in place, a slice at a time, never
  * loaded whole. The output goes to memory for a small source, and for a big
@@ -46,10 +47,11 @@ const PROBE_SIZE = { width: 1920, height: 1080 };
 /** The codecs written when none are asked for: H.264 plays everywhere. */
 const DEFAULT_CODECS = ['h264'];
 /**
- * An encode this many times bigger than planned is an encoder ignoring its
- * bitrate, not a miss to correct. On real devices, honest encoders landed at
- * 0.6–1.1 times the bitrate asked and broken ones at 21–74 times (iOS 17.3,
- * 16.4.1), so 4 separates them with room on both sides.
+ * A test encode this many times bigger than asked is an encoder ignoring its
+ * bitrate. On real devices, honest encoders landed at 0.6–2 times the bitrate
+ * asked (2 on Chrome for Android at 60 fps; the test runs at 30) and broken
+ * ones at 21–74 times (iOS 17.3, 16.4.1), so 4 separates them with room on
+ * both sides.
  */
 const RUNAWAY = 4;
 /** The test encode: 2 s of 720p at 30 fps, asked for 1 Mbps, the size the faults above were measured at. */
@@ -212,9 +214,13 @@ async function browserHost(mb, input, source, preferred, withAudio, storage) {
   const sound = withAudio ? track : null;
   // AAC is copied; other sound becomes AAC where it can (see the header).
   // A copied track keeps its own bitrate, which the plan budgets for.
-  const encodesAac = !!sound && (await mb.canEncodeAudio('aac', { numberOfChannels: sound.numberOfChannels, sampleRate: sound.sampleRate }));
+  // Re-encoding needs a decoder too: Mediabunny silently drops a track it
+  // can't decode, so sound the browser can't read (AC-3 in most) is copied.
+  const reencodesToAac = !!sound
+    && (await mb.canEncodeAudio('aac', { numberOfChannels: sound.numberOfChannels, sampleRate: sound.sampleRate }))
+    && (await sound.canDecode());
   const mp4Holds = !!sound && new mb.Mp4OutputFormat().getSupportedAudioCodecs().includes(sound.codec);
-  const copiesSound = sound?.codec === 'aac' || (!encodesAac && mp4Holds);
+  const copiesSound = sound?.codec === 'aac' || (!reencodesToAac && mp4Holds);
   const { averagePacketRate: fps } = await video.computePacketStats(STATS_PACKETS);
   const facts = {
     width: video.displayWidth,
@@ -228,8 +234,7 @@ async function browserHost(mb, input, source, preferred, withAudio, storage) {
   const codecs = (await canCompressVideo(null, { codecs: preferred })).codecs;
   if (!codecs.length) throw brokenEncoder('can\'t write the codecs asked for');
   const folder = await outputFolder(storage, source.size);
-  const base = (source.name ?? 'video').replace(/\.[^.]+$/, '');
-  const name = `${base}.mp4`;
+  const name = `${(source.name ?? 'video').replace(/\.[^.]+$/, '')}.mp4`;
   /** How to delete each disk output this host made, by its File. */
   const removers = new WeakMap();
 
@@ -281,7 +286,7 @@ async function browserHost(mb, input, source, preferred, withAudio, storage) {
     // MP4 with no sound, which is smaller still: `audio: false` always holds.
     keep: async () =>
       withAudio || !track
-        ? source instanceof File ? source : new File([source], base, { type: source.type })
+        ? source instanceof File ? source : new File([source], source.name ?? 'video', { type: source.type })
         : convert({}, { discard: true }),
     async encode(settings, options) {
       const file = await convert(
@@ -296,16 +301,17 @@ async function browserHost(mb, input, source, preferred, withAudio, storage) {
         },
         !settings.audioBitrate
           ? { discard: true }
-          : copiesSound ? {} : { codec: encodesAac ? 'aac' : undefined, quality: new mb.Quality({ bitrate: settings.audioBitrate }) },
+          : copiesSound ? {} : { codec: reencodesToAac ? 'aac' : undefined, quality: new mb.Quality({ bitrate: settings.audioBitrate }) },
         options,
       );
-      const broken = file.size > settings.bytes * RUNAWAY ? `ignored its bitrate (${file.size} bytes for ${settings.bytes} planned)` : await missingPicture(mb, file, facts.durationMs);
+      // The encoder passed its test encode (only such codecs are planned
+      // for), so a missing picture is this file's fault: a cut-off clip did
+      // it on iOS 26. Size alone is never refused: the planner corrects an
+      // overshoot, or keeps the source.
+      const broken = await missingPicture(mb, file, facts.durationMs);
       if (broken) {
         await removers.get(file)?.();
-        // The browser is to blame only if its test encode fails too; when that
-        // passed, it was this file (a cut-off clip did it on iOS 26).
-        if (await keepsBitrate(mb, settings.codec)) throw new Error(`compressVideo: the encoder ${broken}; the file may be damaged`);
-        throw brokenEncoder(broken);
+        throw new Error(`compressVideo: the encoder ${broken}; the file may be damaged`);
       }
       return { result: file, bytes: file.size };
     },
