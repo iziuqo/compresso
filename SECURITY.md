@@ -11,7 +11,7 @@ upgrade within the same major version, which never breaks your code.
 
 | Version | npm tag | Security fixes |
 |---|---|---|
-| 1.1.0 betas (`1.1.0-beta.3`) | `next` | Yes, until 1.1.0 ships |
+| 1.1.0 betas (`1.1.0-beta.4`) | `next` | Yes, until 1.1.0 ships |
 | 1.0.x (`1.0.3`) | `latest` | Yes |
 | 1.0.0-rc.1 | — | No, use 1.0.3 |
 | 0.x | — | No, use 1.0.3 |

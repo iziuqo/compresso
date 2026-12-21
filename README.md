@@ -190,7 +190,7 @@ Full API (`createPool` options, `pool.stats()`, CSP requirements) is in the [pac
 
 ## Video in the browser
 
-New in `1.1.0-beta.3` (`npm i compresso.js@next mediabunny`): `compresso.js/video` makes a clip
+New in `1.1.0-beta.4` (`npm i compresso.js@next mediabunny`): `compresso.js/video` makes a clip
 fit a size limit with WebCodecs, in at most two encodes, never bigger than the source, with no
 server. Try it at [compresso.izaias.xyz/video](https://compresso.izaias.xyz/video/).
 
