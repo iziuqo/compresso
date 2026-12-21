@@ -125,6 +125,7 @@ export interface CompressVideoResult {
  * Rejects when this browser can't (check `canCompressVideo` first). Every
  * encode is read back before it is returned: when the browser's encoder made
  * no picture, or ignored its bitrate, the output is deleted and the promise
- * rejects with an error whose `reason` is `'no-encoder'`.
+ * rejects; the error's `reason` is `'no-encoder'` when the browser's test
+ * encode fails too, and absent when the file itself is to blame (damaged).
  */
 export function compressVideo(source: Blob, options?: CompressVideoOptions): Promise<CompressVideoResult>;

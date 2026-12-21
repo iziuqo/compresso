@@ -100,16 +100,16 @@ describe('compressVideo with a broken encoder', () => {
     expect(result.size).toBeLessThan(16 * MB);
   });
 
-  it('rejects with reason no-encoder, never returning a file with no picture', async () => {
-    const { compressVideo } = await load();
-    fault = 'no-picture';
-    await expect(compressVideo(source())).rejects.toMatchObject({ reason: 'no-encoder', message: expect.stringMatching(/no picture/) });
-  });
-
-  it('rejects with reason no-encoder when an encode runs away from its bitrate', async () => {
-    const { compressVideo } = await load();
-    fault = 'runaway';
-    await expect(compressVideo(source())).rejects.toMatchObject({ reason: 'no-encoder', message: expect.stringMatching(/ignored its bitrate/) });
+  it('never returns a file with no picture, nor one that ran away from its bitrate', async () => {
+    // The test encode passed here, so the file is blamed (no reason); where it
+    // fails too, canCompressVideo already said no-encoder (next test).
+    for (const [kind, why] of [['no-picture', /made no picture; the file may be damaged/], ['runaway', /ignored its bitrate .*; the file may be damaged/]]) {
+      const { compressVideo } = await load();
+      fault = kind;
+      const error = await compressVideo(source()).catch((e) => e);
+      expect(error.message).toMatch(why);
+      expect(error.reason).toBeUndefined();
+    }
   });
 
   it('says no-encoder up front when the test encode runs away, and does it once a page', async () => {

@@ -14,7 +14,8 @@ All notable changes to `compresso.js` are documented here. The format is based o
   `canCompressVideo` now runs a two-second test encode once a page and says
   `'no-encoder'` for such a browser, and every encode is read back: one with
   no picture, or over 4 times its planned size, is deleted and the job
-  rejects with `reason: 'no-encoder'`. The video entry grows by about
+  rejects: with `reason: 'no-encoder'` when the test encode fails too, and
+  as a damaged file otherwise. The video entry grows by about
   0.7 KB gzipped for the test encode and the read-back (budget 3.2 KB).
 - **Sound plays everywhere.** Opus and other non-AAC sound is re-encoded to
   AAC where the browser has an AAC encoder (Safari, Chrome on Windows, macOS

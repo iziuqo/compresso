@@ -24,8 +24,9 @@
  * 16.4), as measured on real iPhones. `canCompressVideo` runs a two-second
  * test encode once a page and reports such a browser as `'no-encoder'`, and
  * every finished encode is read back: an output without a picture, or far
- * bigger than planned, is deleted and the job rejects with `reason:
- * 'no-encoder'`. A broken file is never returned.
+ * bigger than planned, is deleted and the job rejects, with `reason:
+ * 'no-encoder'` when the test encode fails too (else the file is to blame).
+ * A broken file is never returned.
  *
  * Big files: the source is read in place, a slice at a time, never
  * loaded whole. The output goes to memory for a small source, and for a big
@@ -301,6 +302,9 @@ async function browserHost(mb, input, source, preferred, withAudio, storage) {
       const broken = file.size > settings.bytes * RUNAWAY ? `ignored its bitrate (${file.size} bytes for ${settings.bytes} planned)` : await missingPicture(mb, file, facts.durationMs);
       if (broken) {
         await removers.get(file)?.();
+        // The browser is to blame only if its test encode fails too; when that
+        // passed, it was this file (a cut-off clip did it on iOS 26).
+        if (await keepsBitrate(mb, settings.codec)) throw new Error(`compressVideo: the encoder ${broken}; the file may be damaged`);
         throw brokenEncoder(broken);
       }
       return { result: file, bytes: file.size };
