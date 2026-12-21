@@ -21,7 +21,7 @@ All notable changes to `compresso.js` are documented here. The format is based o
   AAC where the browser has an AAC encoder (Safari, Chrome on Windows, macOS
   and Android), instead of copied into the MP4, where iOS before 18 can't
   play it. Browsers without one still copy it, and so does any browser for
-  sound it can't decode (AC-3 in most), which was dropped silently before.
+  sound it can't decode (AC-3 in most).
 - `canCompressVideo()` checks H.264 by default, as `compressVideo` writes it;
   before, a browser with only a VP9 encoder was told "supported" and the job
   then failed. A kept source File from another window (an iframe) keeps its

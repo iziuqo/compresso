@@ -438,7 +438,7 @@ if (support.supported) {
 
 H.264 is the default, since every player and upload form takes it; pass `codecs: ['av1', 'h264']`
 to prefer a smaller codec where the browser encodes it. AAC sound is copied as is and the plan
-budgets for its bitrate; other sound (Opus, MP3) becomes AAC where the browser encodes AAC, since
+budgets for its bitrate; other sound (Opus, MP3) becomes AAC where the browser encodes AAC and can decode it, since
 only AAC plays in every MP4 player, and is copied where it doesn't (Firefox, Linux Chromium);
 `audio: false` drops it. As with photos, the result is never bigger than the source, and
 `missedTarget` says when `maxSizeMB` was out of reach. `canCompressVideo()` never rejects: without
