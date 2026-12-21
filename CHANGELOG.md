@@ -31,6 +31,10 @@ All notable changes to `compresso.js` are documented here. The format is based o
   frame rate to the 0.5, instead of linearly. A typical iPhone 1080p60 HEVC
   clip at 14 Mbps came back unchanged; it now shrinks by about 40%. This
   changes `fitVideo` for every host, the Compresso apps included.
+- **An encoder that overshoots no longer makes Auto keep the source.** The
+  correction pass now asks for proportionally fewer bits without a target
+  too. Chrome on Android wrote 60 fps phone clips at about twice the bitrate
+  asked, so the second plan priced itself above the source and gave it back.
 
 ## [1.1.0-beta.3] — 2026-12-16
 

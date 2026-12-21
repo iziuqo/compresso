@@ -100,7 +100,12 @@ export function fitVideo(source, recipe, overshoot = 1) {
   const full = scaled(source, recipe.maxLongEdge);
   const fps = Math.min(source.fps, recipe.maxFps ?? Infinity);
   const audioBitrate = audible ? copiedAudio || AUDIO_BITRATE : 0;
-  const videoBitrate = qualityBitrate(full, fps, quality * cost);
+  // An encoder that overshot is asked for proportionally fewer bits, so what
+  // it really writes lands on the look `quality` asks for. (Chrome on Android
+  // wrote 60 fps phone clips at about twice the bitrate asked, on real Pixels
+  // and Galaxys: without this the correction pass priced itself out and kept
+  // the source.)
+  const videoBitrate = Math.round(qualityBitrate(full, fps, quality * cost) / overshoot);
   const bytes = bytesAt(videoBitrate, audioBitrate);
   const settings = (size, rate, video, audio, estimate) => ({
     codec,

@@ -145,6 +145,17 @@ describe('fitVideo', () => {
 });
 
 describe('planVideo', () => {
+  it('without a target, corrects an encoder that writes twice the bitrate asked, instead of keeping the source', async () => {
+    // A 1080p60 phone clip at 14 Mbps; the encoder doubles every bitrate, as Chrome on Android did at 60 fps.
+    const phone = clip({ width: 1080, height: 1920, fps: 60, durationMs: 8000, originalSize: 14_412_359 });
+    const { host, calls } = fakeHost(phone, { overshoot: () => 2 });
+    const { kept, result } = await planVideo(host, h264());
+    expect(kept).toBe(false);
+    expect(calls.encodes).toHaveLength(2);
+    expect(calls.encodes[1].videoBitrate).toBe(Math.round(calls.encodes[0].videoBitrate / 2));
+    expect(result.bytes).toBeLessThan(phone.originalSize);
+  });
+
   it('encodes once when the encoder lands on target', async () => {
     const { host, calls } = fakeHost(clip(), { codecs: ['hevc', 'h264'] });
     const out = await planVideo(host, { codecs: ['hevc'], targetBytes: 10 * MB });
