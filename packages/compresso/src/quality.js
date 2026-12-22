@@ -14,8 +14,8 @@ const AIM = 0.97;
 const MIN_QUALITY = 0.01;
 
 /**
- * Highest quality found, at or below `quality`, whose encode fits in
- * `ceiling` bytes; `null` when none of the tries does. Tries `quality` first,
+ * Highest quality found, at or below `quality` and not below `floor`, whose
+ * encode fits in `ceiling` bytes; `null` when none of the tries does. Tries `quality` first,
  * so a source that already fits costs one encode. Then each guess
  * interpolates where size meets the ceiling, along the line through the two
  * encodes that bound it best (at first the origin, then the last two misses,
@@ -26,9 +26,11 @@ const MIN_QUALITY = 0.01;
  * @param {number} quality Starting (and highest) quality, 0–1.
  * @param {number} ceiling Byte budget the result must fit in.
  * @param {(fraction: number) => void} [onStep] How far the search is, 0–1.
+ * @param {number} [floor] Lowest quality worth trying, 0–1. Default: 0.01
  * @returns {Promise<number | null>}
  */
-export async function findQuality(encode, quality, ceiling, onStep) {
+export async function findQuality(encode, quality, ceiling, onStep, floor = MIN_QUALITY) {
+  const lowest = Math.max(MIN_QUALITY, floor);
   // The nearest miss so far, and the point the next guess interpolates from:
   // the origin at first, then the previous miss, then the best fit.
   let q2 = quality;
@@ -41,8 +43,8 @@ export async function findQuality(encode, quality, ceiling, onStep) {
     // Two misses of the same size give no slope to follow: halve instead.
     // Rounded so repeated values hit a host's encode cache.
     const guess = s2 === s1 ? q2 / 2 : q1 + ((q2 - q1) * (ceiling * AIM - s1)) / (s2 - s1);
-    const q = Math.round(Math.min(q2 - MIN_QUALITY, Math.max(MIN_QUALITY, guess)) * 1000) / 1000;
-    if (q < MIN_QUALITY || q <= fit) break;
+    const q = Math.round(Math.min(q2 - MIN_QUALITY, Math.max(lowest, guess)) * 1000) / 1000;
+    if (q < lowest || q <= fit) break;
     const size = await encode(q);
     onStep?.(i / (MAX_ENCODES - 1));
     if (size > ceiling) {

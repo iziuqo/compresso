@@ -14,6 +14,12 @@ export interface PhotoRecipe {
   formats: PhotoFormat[];
   /** Starting (and highest) quality, 0–1. Default: 0.8 */
   quality?: number;
+  /**
+   * Lowest quality the search may write, 0–1, never above `quality`. A photo
+   * that would only fit `targetBytes` below it is resized instead; with no
+   * target, one that can't beat its source above it is kept. Default: 0.01
+   */
+  minQuality?: number;
   /** Cap on the long edge, in pixels. Default: none */
   maxLongEdge?: number | null;
   /**
@@ -89,8 +95,8 @@ export function planPhoto<R>(host: PhotoHost<R>, recipe: PhotoRecipe, options?: 
 export function resolveFormat<F extends string>(preferred: readonly F[], writable: readonly F[], fallback?: F): F;
 
 /**
- * Highest quality found, at or below `quality`, whose encode fits in
- * `ceiling` bytes; null when none of the tries does. Tries `quality` first,
+ * Highest quality found, at or below `quality` and not below `floor`, whose
+ * encode fits in `ceiling` bytes; null when none of the tries does. Tries `quality` first,
  * then interpolates where size meets the ceiling, and stops at a fit within
  * 10% under it, or after four encodes in all. To cancel, throw from `encode`.
  */
@@ -99,6 +105,8 @@ export function findQuality(
   quality: number,
   ceiling: number,
   onStep?: (fraction: number) => void,
+  /** Lowest quality worth trying, 0–1. Default: 0.01 */
+  floor?: number,
 ): Promise<number | null>;
 
 /**

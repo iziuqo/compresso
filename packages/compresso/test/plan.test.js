@@ -119,6 +119,14 @@ describe('findQuality', () => {
     expect(tried.length).toBeLessThanOrEqual(4);
   });
 
+  it('never tries below its floor', async () => {
+    const tried = [];
+    const encode = async (q) => { tried.push(q); return Math.round(1_000_000 * q); };
+    expect(await findQuality(encode, 0.8, 100_000, undefined, 0.5)).toBeNull();
+    expect(Math.min(...tried)).toBeGreaterThanOrEqual(0.5);
+    expect(await findQuality(encode, 0.8, 600_000, undefined, 0.5)).toBeGreaterThanOrEqual(0.5);
+  });
+
   it('reports its progress up to 1', async () => {
     const steps = [];
     await findQuality(async () => 1000, 0.8, 10, (s) => steps.push(s));
@@ -215,6 +223,30 @@ describe('planPhoto', () => {
   it('keeps the source when a PNG would grow', async () => {
     const { host } = fakeHost({ width: 500, height: 500, size: 100 * KB });
     expect(await planPhoto(host, recipe({ formats: ['png'] }))).toMatchObject({ kept: true, quality: null });
+  });
+
+  it('resizes rather than write below minQuality to meet a target', async () => {
+    // 4000×3000 at 0.5 bytes per pixel × quality: 200 KB needs q ≈ 0.03 at full size.
+    const { host } = fakeHost({ width: 4000, height: 3000, size: 5 * MB });
+    const out = await planPhoto(host, { formats: ['jpeg'], targetBytes: 200 * KB, minQuality: 0.5 });
+    expect(out.quality).toBeGreaterThanOrEqual(0.5);
+    expect(out.result.width).toBeLessThan(4000);
+    expect(out.result.size).toBeLessThanOrEqual(200 * KB);
+    expect(out.missedTarget).toBe(false);
+  });
+
+  it('keeps the source rather than crush a conversion below minQuality', async () => {
+    // A converted photo only beats its 1 MB source at q < 0.2: kept.
+    const { host, calls } = fakeHost({ width: 2000, height: 1000, size: 1 * MB, formats: ['jpeg', 'webp'], bpp: 5 });
+    const out = await planPhoto(host, { formats: ['webp'], minQuality: 0.5 });
+    expect(out.kept).toBe(true);
+    expect(calls.writes).toBe(0);
+  });
+
+  it('caps minQuality at the starting quality', async () => {
+    const { host } = fakeHost({ width: 1000, height: 1000, size: 1 * MB });
+    const out = await planPhoto(host, { formats: ['jpeg'], quality: 0.4, minQuality: 0.9 });
+    expect(out.quality).toBe(0.4);
   });
 
   it('ends its progress at 1', async () => {

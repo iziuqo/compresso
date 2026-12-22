@@ -6,6 +6,14 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ## [Unreleased]
 
+### Added
+- **`minQuality` in `planPhoto`'s recipe**, and a `floor` argument to
+  `findQuality`: the lowest quality the search may write (default 0.01, as
+  before). A photo that would only meet `targetBytes` below it is resized
+  instead, and with no target, a conversion that can't beat its source above
+  it keeps the source, rather than being re-encoded at quality 0.05 to save a
+  few bytes. Capped at the starting quality.
+
 ### Documentation
 - **A shorter repository README.** It opens on a real result and the problem it
   solves, then the code, the proof and the limits; the full API stays in the
