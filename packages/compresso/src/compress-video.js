@@ -12,7 +12,9 @@
  * and apps that never touch video never load it.
  *
  * Sound: AAC is copied as is (a copy costs no quality), and the planner is
- * told its bitrate (`VideoSource.audioBitrate`) to budget for it. Any other
+ * told its bitrate (`VideoSource.audioBitrate`) to budget for it; where the
+ * browser can also re-encode it, a size target too tight for the copy gets
+ * it re-encoded at the planner's rate instead (`copyAudio` false). Any other
  * sound is re-encoded to AAC where the browser has an AAC encoder, since only
  * AAC plays in every MP4 player (Opus in MP4 doesn't on iOS before 18). Where
  * it has none (Firefox, Linux Chromium), sound MP4 can hold is copied, which
@@ -230,6 +232,7 @@ async function browserHost(mb, input, source, preferred, withAudio, storage) {
     hasAudio: !!sound,
     originalSize: source.size,
     audioBitrate: copiesSound ? Math.ceil((await sound.computePacketStats(STATS_PACKETS)).averageBitrate) : undefined,
+    canReencodeAudio: copiesSound && reencodesToAac,
   };
   const codecs = (await canCompressVideo(null, { codecs: preferred })).codecs;
   if (!codecs.length) throw brokenEncoder('can\'t write the codecs asked for');
@@ -301,7 +304,7 @@ async function browserHost(mb, input, source, preferred, withAudio, storage) {
         },
         !settings.audioBitrate
           ? { discard: true }
-          : copiesSound ? {} : { codec: reencodesToAac ? 'aac' : undefined, quality: new mb.Quality({ bitrate: settings.audioBitrate }) },
+          : settings.copyAudio ? {} : { codec: reencodesToAac ? 'aac' : undefined, quality: new mb.Quality({ bitrate: settings.audioBitrate }) },
         options,
       );
       // The encoder passed its test encode (only such codecs are planned

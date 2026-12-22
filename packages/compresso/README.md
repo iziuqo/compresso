@@ -401,7 +401,7 @@ const decision = await planVideo(
   {
     source: { width: 3840, height: 2160, fps: 30, durationMs: 60_000, hasAudio: true, originalSize },
     codecs: ['hevc', 'h264'], // what this host can write, best first
-    // settings → { codec, width, height, fps, videoBitrate, audioBitrate, bytes }
+    // settings → { codec, width, height, fps, videoBitrate, audioBitrate, copyAudio, bytes }
     encode: (settings, { signal, onProgress }) => myEncode(settings), // → { result, bytes }
     keep: async () => clip, // nothing smaller was possible
     discard: (result) => myDelete(result), // an encode the planner won't use
@@ -441,7 +441,8 @@ if (support.supported) {
 
 H.264 is the default, since every player and upload form takes it; pass `codecs: ['av1', 'h264']`
 to prefer a smaller codec where the browser encodes it. AAC sound is copied as is and the plan
-budgets for its bitrate; other sound (Opus, MP3) becomes AAC where the browser encodes AAC and can decode it, since
+budgets for its bitrate, unless `maxSizeMB` leaves it too little room: then it is re-encoded
+at 96 or 64 kbps where the browser can; other sound (Opus, MP3) becomes AAC where the browser encodes AAC and can decode it, since
 only AAC plays in every MP4 player, and is copied where it doesn't (Firefox, Linux Chromium);
 `audio: false` drops it. As with photos, the result is never bigger than the source, and
 `missedTarget` says when `maxSizeMB` was out of reach. `canCompressVideo()` never rejects: without

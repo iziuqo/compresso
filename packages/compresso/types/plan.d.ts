@@ -141,6 +141,13 @@ export interface VideoSource {
    * for sound. Default: none (the plan re-encodes sound at 96 or 64 kbps)
    */
   audioBitrate?: number;
+  /**
+   * The host can also re-encode that copied track, at the bitrate the plan
+   * asks for. Then a size target too tight for the copy gets the track
+   * re-encoded at 96 or 64 kbps instead (`VideoSettings.copyAudio` false).
+   * Default: false (a copied track is always copied)
+   */
+  canReencodeAudio?: boolean;
 }
 
 /** What to make of one video. */
@@ -171,8 +178,10 @@ export interface VideoSettings {
   fps: number;
   /** Video bitrate, in bits per second. */
   videoBitrate: number;
-  /** Audio bitrate, in bits per second: the AAC rate to encode at, or the copied track's own rate when `VideoSource.audioBitrate` is set; 0 for no sound track. */
+  /** Audio bitrate, in bits per second: the rate to encode at, or the copied track's own rate when `copyAudio`; 0 for no sound track. */
   audioBitrate: number;
+  /** Copy the source's sound track as is (`VideoSource.audioBitrate`) rather than encode it at `audioBitrate`. */
+  copyAudio: boolean;
   /** Expected output size in bytes. Above the target only when the target is out of reach. */
   bytes: number;
 }

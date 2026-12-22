@@ -20,9 +20,14 @@
  *   3. A size target is a ceiling. Its byte budget becomes a bitrate, and the
  *      resolution steps down a ladder of standard heights until each pixel
  *      gets enough bits to look clean, rather than blocky at full size.
- *   4. Sound is budgeted first. A host that copies the sound track as is
- *      (`VideoSource.audioBitrate`) gets exactly that bitrate set aside;
- *      otherwise the plan re-encodes it at 96 kbps, or 64 kbps when tight.
+ *   4. Sound is budgeted first. The plan re-encodes it at 96 kbps, or 64
+ *      kbps when tight. A host that would rather copy the track as is
+ *      (`VideoSource.audioBitrate`) gets exactly that bitrate set aside,
+ *      unless a target leaves sound less than its share and the host can
+ *      re-encode (`VideoSource.canReencodeAudio`): then the copy would starve
+ *      the picture, or miss the target outright, so the track is re-encoded.
+ *   5. Never below the floor: the picture always gets at least 100 kbps, so
+ *      a tiny clip is kept rather than encoded to mush.
  */
 import { resolveFormat, throwIfAborted } from './host.js';
 
@@ -90,8 +95,8 @@ export function fitVideo(source, recipe, overshoot = 1) {
   const seconds = durationMs / 1000;
   if (!(seconds > 0)) throw new RangeError('A video plan needs the duration');
   const audible = hasAudio && recipe.audio !== false;
-  // A sound track the host copies as is costs exactly its own bitrate, at
-  // any budget: it can't step down to the tight rate.
+  // A sound track the host copies as is costs exactly its own bitrate: it
+  // can't step down to the tight rate, only be re-encoded instead.
   const copiedAudio = source.audioBitrate > 0 ? source.audioBitrate : 0;
   const bytesAt = (videoBitrate, audioBitrate) =>
     Math.ceil(((videoBitrate + audioBitrate) * seconds * overshoot) / 8);
@@ -100,22 +105,24 @@ export function fitVideo(source, recipe, overshoot = 1) {
   const full = scaled(source, recipe.maxLongEdge);
   const fps = Math.min(source.fps, recipe.maxFps ?? Infinity);
   const audioBitrate = audible ? copiedAudio || AUDIO_BITRATE : 0;
+  const copyAudio = audible && copiedAudio > 0;
   // An encoder that overshot is asked for proportionally fewer bits, so what
   // it really writes lands on the look `quality` asks for. (Chrome on Android
   // wrote 60 fps phone clips at about twice the bitrate asked, on real Pixels
   // and Galaxys: without this the correction pass priced itself out and kept
   // the source.)
-  const videoBitrate = Math.round(qualityBitrate(full, fps, quality * cost) / overshoot);
+  const videoBitrate = Math.max(MIN_VIDEO_BITRATE, Math.round(qualityBitrate(full, fps, quality * cost) / overshoot));
   const bytes = bytesAt(videoBitrate, audioBitrate);
-  const settings = (size, rate, video, audio, estimate) => ({
+  const settings = (size, rate, video, audio, copy, estimate) => ({
     codec,
     ...size,
     fps: rate,
     videoBitrate: video,
     audioBitrate: audio,
+    copyAudio: copy,
     bytes: estimate,
   });
-  if (bytes <= ceiling * MARGIN) return settings(full, fps, videoBitrate, audioBitrate, bytes);
+  if (bytes <= ceiling * MARGIN) return settings(full, fps, videoBitrate, audioBitrate, copyAudio, bytes);
 
   // Only the source's own size binds: the source is the smallest honest answer.
   if (target >= (originalSize || Infinity)) return null;
@@ -123,8 +130,11 @@ export function fitVideo(source, recipe, overshoot = 1) {
   // The target binds: turn its bytes into bits per second, audio first.
   const targetFps = Math.min(fps, TARGET_FRAME_RATE);
   const total = (target * MARGIN * 8) / seconds / overshoot;
-  const reencodedAudio = AUDIO_BITRATE <= total * AUDIO_SHARE ? AUDIO_BITRATE : TIGHT_AUDIO_BITRATE;
-  const audio = !audible ? 0 : copiedAudio || reencodedAudio;
+  const share = total * AUDIO_SHARE;
+  const reencodedAudio = AUDIO_BITRATE <= share ? AUDIO_BITRATE : TIGHT_AUDIO_BITRATE;
+  // Copy only a track that fits its share, or one the host can't re-encode.
+  const copy = copyAudio && (copiedAudio <= share || !source.canReencodeAudio);
+  const audio = !audible ? 0 : copy ? copiedAudio : reencodedAudio;
   const video = Math.max(MIN_VIDEO_BITRATE, Math.round(total - audio));
 
   // The largest rung that still gets enough bits per pixel; the smallest otherwise.
@@ -133,7 +143,7 @@ export function fitVideo(source, recipe, overshoot = 1) {
   const clean = (size) => video / (size.width * size.height * targetFps) >= MIN_BITS_PER_PIXEL * cost;
   const sizes = rungs.map((rung) => scaled(full, Infinity, rung));
   const size = sizes.find(clean) ?? sizes[sizes.length - 1]; // not `.at()`: Chrome 92+
-  return settings(size, targetFps, video, audio, bytesAt(video, audio));
+  return settings(size, targetFps, video, audio, copy, bytesAt(video, audio));
 }
 
 /**

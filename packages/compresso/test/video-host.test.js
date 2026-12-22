@@ -148,6 +148,20 @@ describe('compressVideo with a broken encoder', () => {
     expect(soundOptions.at(-1)).toEqual({});
   });
 
+  it('copies AAC, unless a target leaves it too little room: then re-encodes it', async () => {
+    // 256 kbps over the 10 s clip is 320 KB of sound: fine without a target,
+    // too much of a 1 MB one, whose sound share is 96 kbps.
+    const { compressVideo } = await load();
+    sound = {
+      codec: 'aac', numberOfChannels: 2, sampleRate: 48_000, canDecode: async () => true,
+      computePacketStats: async () => ({ averageBitrate: 256_000 }),
+    };
+    await compressVideo(source());
+    expect(soundOptions.at(-1)).toEqual({});
+    await compressVideo(source(), { maxSizeMB: 1 });
+    expect(soundOptions.at(-1)).toMatchObject({ codec: 'aac', quality: { bitrate: 96_000 } });
+  });
+
   it('checks H.264 only unless asked for more', async () => {
     const { canCompressVideo } = await load();
     expect((await canCompressVideo()).codecs).toEqual(['h264']);
