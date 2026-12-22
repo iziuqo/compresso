@@ -421,7 +421,7 @@ recipe)` is the pure first step on its own, for hosts that run their own encode 
 
 ### Video in the browser
 
-> **Prerelease.** `compresso.js/video` is in `1.1.0-beta.4` on the `next` tag:
+> **Prerelease.** `compresso.js/video` is in `1.1.0-beta.5` on the `next` tag:
 > `npm i compresso.js@next mediabunny`. Try it in the free web app:
 > [compresso.izaias.xyz/video](https://compresso.izaias.xyz/video/).
 
