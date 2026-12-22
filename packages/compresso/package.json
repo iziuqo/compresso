@@ -161,7 +161,7 @@
     "@rollup/plugin-terser": "^1.0.2",
     "@size-limit/esbuild": "^14.3.0",
     "@size-limit/file": "^14.3.0",
-    "@vitest/browser": "^5.1.0",
+    "@vitest/browser": "^5.1.2",
     "@vitest/browser-playwright": "^5.1.0",
     "@vitest/coverage-v8": "^5.1.0",
     "mediabunny": "^1.66.5",
@@ -169,7 +169,7 @@
     "rollup": "^4.68.3",
     "size-limit": "^14.3.0",
     "typescript": "^5.9.2",
-    "vite": "^8.3.8",
+    "vite": "^8.4.4",
     "vitest": "^5.1.0"
   },
   "optionalDependencies": {
