@@ -113,6 +113,27 @@ describe('fitVideo', () => {
     expect(fitVideo(clip({ audioBitrate: 128_000, hasAudio: false }), h264()).audioBitrate).toBe(0);
   });
 
+  it('re-encodes a copied track a target has no room for, where the host can', () => {
+    // 3 MB over 60 s leaves sound about 46 kbps: a 128 kbps copy would starve the picture.
+    const copied = clip({ audioBitrate: 128_000, canReencodeAudio: true });
+    expect(fitVideo(copied, h264())).toMatchObject({ audioBitrate: 128_000, copyAudio: true });
+    expect(fitVideo(copied, h264({ targetBytes: 300 * MB }))).toMatchObject({ audioBitrate: 128_000, copyAudio: true });
+    expect(fitVideo(copied, h264({ targetBytes: 3 * MB }))).toMatchObject({ audioBitrate: 64_000, copyAudio: false });
+    // One no bigger than its re-encode would be is copied: re-encoding only loses quality.
+    const small = clip({ audioBitrate: 50_000, canReencodeAudio: true });
+    expect(fitVideo(small, h264({ targetBytes: 2 * MB }))).toMatchObject({ audioBitrate: 50_000, copyAudio: true });
+    // A track the host can only copy is copied, whatever the target.
+    expect(fitVideo(clip({ audioBitrate: 128_000 }), h264({ targetBytes: 3 * MB }))).toMatchObject({ audioBitrate: 128_000, copyAudio: true });
+    expect(fitVideo(clip(), h264({ targetBytes: 3 * MB })).copyAudio).toBe(false);
+  });
+
+  it('never plans a picture under the floor bitrate, so a tiny clip is kept', () => {
+    // A 2x2 pixel clip would plan almost 0 bps from its pixels alone.
+    const tiny = clip({ width: 2, height: 2, durationMs: 10_000, originalSize: 40_000, hasAudio: false });
+    expect(fitVideo(tiny, h264())).toBeNull();
+    expect(fitVideo({ ...tiny, originalSize: 0 }, h264()).videoBitrate).toBe(100_000);
+  });
+
   it('fits a 1080p clip under 0.5 MB in one pass with its 241 KB sound copied', async () => {
     // 20 s at 96.4 kbps: a 241 KB sound track, as Chromium copied one as is.
     const source = clip({ width: 1920, height: 1080, durationMs: 20_000, originalSize: 19.8 * MB, audioBitrate: 96_400 });
