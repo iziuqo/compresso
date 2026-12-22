@@ -158,14 +158,14 @@
     "node": ">=18"
   },
   "devDependencies": {
-    "@rollup/plugin-terser": "^1.0.2",
+    "@rollup/plugin-terser": "^1.1.0",
     "@size-limit/esbuild": "^14.3.0",
     "@size-limit/file": "^14.3.0",
     "@vitest/browser": "^5.1.0",
     "@vitest/browser-playwright": "^5.1.0",
     "@vitest/coverage-v8": "^5.1.0",
-    "mediabunny": "^1.66.5",
-    "playwright": "^1.65.1",
+    "mediabunny": "^1.66.8",
+    "playwright": "^1.66.1",
     "rollup": "^4.68.3",
     "size-limit": "^14.3.0",
     "typescript": "^5.9.2",
