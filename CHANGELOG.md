@@ -6,6 +6,8 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ## [Unreleased]
 
+## [1.1.0-beta.5] — 2026-12-22
+
 ### Added
 - **`minQuality` in `planPhoto`'s recipe**, and a `floor` argument to
   `findQuality`: the lowest quality the search may write (default 0.01, as
@@ -814,7 +816,8 @@ Initial release.
 - `format: 'auto'` (AVIF → WebP → JPEG), `maxSizeMB` target via quality binary search,
   progress callbacks, `AbortSignal` support, and TypeScript types.
 
-[Unreleased]: https://github.com/iziuqo/compresso/compare/v1.1.0-beta.4...HEAD
+[Unreleased]: https://github.com/iziuqo/compresso/compare/v1.1.0-beta.5...HEAD
+[1.1.0-beta.5]: https://github.com/iziuqo/compresso/compare/v1.1.0-beta.4...v1.1.0-beta.5
 [1.1.0-beta.4]: https://github.com/iziuqo/compresso/compare/v1.1.0-beta.3...v1.1.0-beta.4
 [1.1.0-beta.3]: https://github.com/iziuqo/compresso/compare/v1.1.0-beta.2...v1.1.0-beta.3
 [1.1.0-beta.2]: https://github.com/iziuqo/compresso/compare/v1.1.0-beta.1...v1.1.0-beta.2
