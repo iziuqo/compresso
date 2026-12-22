@@ -119,6 +119,9 @@ describe('fitVideo', () => {
     expect(fitVideo(copied, h264())).toMatchObject({ audioBitrate: 128_000, copyAudio: true });
     expect(fitVideo(copied, h264({ targetBytes: 300 * MB }))).toMatchObject({ audioBitrate: 128_000, copyAudio: true });
     expect(fitVideo(copied, h264({ targetBytes: 3 * MB }))).toMatchObject({ audioBitrate: 64_000, copyAudio: false });
+    // One no bigger than its re-encode would be is copied: re-encoding only loses quality.
+    const small = clip({ audioBitrate: 50_000, canReencodeAudio: true });
+    expect(fitVideo(small, h264({ targetBytes: 2 * MB }))).toMatchObject({ audioBitrate: 50_000, copyAudio: true });
     // A track the host can only copy is copied, whatever the target.
     expect(fitVideo(clip({ audioBitrate: 128_000 }), h264({ targetBytes: 3 * MB }))).toMatchObject({ audioBitrate: 128_000, copyAudio: true });
     expect(fitVideo(clip(), h264({ targetBytes: 3 * MB })).copyAudio).toBe(false);

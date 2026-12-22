@@ -58,7 +58,9 @@ export interface CompressVideoOptions {
   /** Cap on the frame rate. Default: none (a size target caps it at 30) */
   maxFps?: number;
   /**
-   * Keep the sound track. AAC is copied as is; other sound is re-encoded to
+   * Keep the sound track. AAC is copied as is, unless `maxSizeMB` leaves it
+   * too little room: then it is re-encoded at 96 or 64 kbps where the browser
+   * can. Other sound is re-encoded to
    * AAC where the browser can (only AAC plays in every MP4 player), else
    * copied when MP4 holds it, else re-encoded. Default: true
    */
@@ -88,8 +90,10 @@ export interface VideoResultSettings {
   height: number;
   fps: number;
   videoBitrate: number;
-  /** The copied track's own bitrate, the re-encode's, or 0 for no sound. */
+  /** The copied track's own bitrate (`copyAudio`), the re-encode's, or 0 for no sound. */
   audioBitrate: number;
+  /** The sound track was copied as is, rather than re-encoded at `audioBitrate`. */
+  copyAudio: boolean;
   /** The size the plan expected, in bytes. */
   bytes: number;
 }

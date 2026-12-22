@@ -132,8 +132,9 @@ export function fitVideo(source, recipe, overshoot = 1) {
   const total = (target * MARGIN * 8) / seconds / overshoot;
   const share = total * AUDIO_SHARE;
   const reencodedAudio = AUDIO_BITRATE <= share ? AUDIO_BITRATE : TIGHT_AUDIO_BITRATE;
-  // Copy only a track that fits its share, or one the host can't re-encode.
-  const copy = copyAudio && (copiedAudio <= share || !source.canReencodeAudio);
+  // Copy a track that fits its share, one no bigger than its re-encode would
+  // be (re-encoding it would only lose quality), or one the host can't re-encode.
+  const copy = copyAudio && (copiedAudio <= Math.max(share, reencodedAudio) || !source.canReencodeAudio);
   const audio = !audible ? 0 : copy ? copiedAudio : reencodedAudio;
   const video = Math.max(MIN_VIDEO_BITRATE, Math.round(total - audio));
 

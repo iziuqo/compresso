@@ -10,7 +10,8 @@ All notable changes to `compresso.js` are documented here. The format is based o
 - **A copied sound track no longer eats a tight `maxSizeMB`.** `compressVideo`
   copies AAC as is, at its own bitrate; a long clip with a small target could
   spend most of the budget, or more, on sound and miss. Now a copy that takes
-  more than its share (an eighth of the target's bitrate) is re-encoded at
+  more than its share (an eighth of the target's bitrate) and more than a
+  re-encode would is re-encoded at
   96 or 64 kbps where the browser can. For planner hosts: `VideoSource`
   gains `canReencodeAudio`, and `VideoSettings` gains `copyAudio`, which says
   whether to copy the track or encode it at `audioBitrate`.
