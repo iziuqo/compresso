@@ -6,6 +6,8 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ## [Unreleased]
 
+## [1.1.0-beta.6] — 2026-12-22
+
 ### Fixed
 - **A copied sound track no longer eats a tight `maxSizeMB`.** `compressVideo`
   copies AAC as is, at its own bitrate; a long clip with a small target could
@@ -829,7 +831,8 @@ Initial release.
 - `format: 'auto'` (AVIF → WebP → JPEG), `maxSizeMB` target via quality binary search,
   progress callbacks, `AbortSignal` support, and TypeScript types.
 
-[Unreleased]: https://github.com/iziuqo/compresso/compare/v1.1.0-beta.5...HEAD
+[Unreleased]: https://github.com/iziuqo/compresso/compare/v1.1.0-beta.6...HEAD
+[1.1.0-beta.6]: https://github.com/iziuqo/compresso/compare/v1.1.0-beta.5...v1.1.0-beta.6
 [1.1.0-beta.5]: https://github.com/iziuqo/compresso/compare/v1.1.0-beta.4...v1.1.0-beta.5
 [1.1.0-beta.4]: https://github.com/iziuqo/compresso/compare/v1.1.0-beta.3...v1.1.0-beta.4
 [1.1.0-beta.3]: https://github.com/iziuqo/compresso/compare/v1.1.0-beta.2...v1.1.0-beta.3
