@@ -42,9 +42,8 @@
 
 ---
 
-A visa, a benefit claim, a bank account, a school place: sooner or later each one asks for a
-photo of a document. The phone takes a big photo, the form wants a small one, and the answer is
-**“File too large”**. What to do next is left to whoever is holding the phone.
+The form takes 2 MB. The phone took 11.3 MB. So the form says **“File too large”**, and what
+to do next is left to whoever is holding the phone.
 
 That part is the form's job. compresso.js does it in the browser, in a few lines, before the
 upload starts.
@@ -66,15 +65,19 @@ const input = document.querySelector('input[type="file"]');
 
 input.addEventListener('change', async () => {
   const result = await compress(input.files[0], {
-    maxSizeMB: 1,   // the form's limit
+    maxSizeMB: 2,   // the form's limit
     format: 'auto', // the best format this browser can really encode
   });
 
-  console.log(`${result.savings}% smaller`); // upload result.file
+  const body = new FormData();
+  body.append('photo', result.file);
+  await fetch('/upload', { method: 'POST', body });
 });
 ```
 
-That's the whole integration. The photo never leaves the device until you upload it.
+The server receives the smaller file; the work happens before the request. Compresso doesn't
+assume a re-encode is smaller: it compares the result with the original and keeps the original
+when that's the better file. `maxSizeMB` is a target: `result.missedTarget` says when a photo couldn't reach it.
 
 <p align="center">
   <a href="https://compresso.izaias.xyz/image/">
@@ -96,13 +99,13 @@ That's the whole integration. The photo never leaves the device until you upload
   if it must. `missedTarget` tells you when even that wasn't enough.
 - **Batches without freezing the page.** `compresso.js/pool` compresses in parallel on Web Workers and
   falls back to the same API on the main thread where workers aren't available.
-- **Trusts bytes, not claims.** `'auto'` test-encodes each format instead of believing what
-  the browser says it supports: WebP in Chrome, Edge and Firefox, JPEG in Safari.
+- **Checks real output.** `'auto'` test-encodes each format instead of relying on what the
+  browser says it supports: WebP in Chrome, Edge and Firefox, JPEG in Safari.
 - **Nothing leaves the device.** No server, no API key, no third party ever sees the image.
 
 ## Comparison
 
-How Compresso compares to the popular browser-side image libraries, checked on 2026-11-15:
+Compresso next to three established browser-side image libraries, checked on 2026-11-15:
 
 | | **compresso.js** | compressorjs | browser-image-compression | pica |
 |---|:---:|:---:|:---:|:---:|
@@ -150,6 +153,21 @@ the pool and never more than about 15 ms with it. Phones are slower, and Firefox
 aren't measured yet. Cancelling, CSP and every
 option are in the [package README](packages/compresso/README.md#batch--workers).
 
+## Browser support
+
+| | Chrome, Edge, Samsung Internet | Firefox | Safari (macOS) | Safari (iOS, iPadOS) |
+|---|---|---|---|---|
+| **Input:** JPEG, PNG, GIF, WebP, AVIF | ✅ | ✅ | ✅ (WebP 14+, AVIF 16.4+) | ✅ (WebP 14+, AVIF 16.4+) |
+| **Input:** HEIC / HEIF | with `heic-to` | with `heic-to` | ✅ (17+) | ✅ (17+) |
+| `format: 'auto'` gives | WebP | WebP | JPEG | JPEG |
+| Oldest version for `compress()` | 81 (Samsung Internet 13) | 74 | 13.1 | 13.4 |
+
+Output is what the browser really encodes, measured on every pull request in Chromium, Firefox and
+WebKit, in the oldest and newest iOS simulators, and on real iPhones with iOS 17.6 and 26.6 through
+BrowserStack. AVIF output isn't used anywhere yet because no browser tested truly encodes it (iOS
+26 labels lossless bytes as AVIF; compresso.js checks the bytes). The full matrix, including the
+pool and the planner, is in the [package README](packages/compresso/README.md).
+
 ## Video in the browser
 
 **Beta, on the `next` channel** (`npm i compresso.js@next mediabunny`). `compresso.js/video`
@@ -169,21 +187,6 @@ BrowserStack. Safari on iOS 16.4 to 17.x gets a clear `'no-encoder'` answer from
 `canCompressVideo()` rather than a broken file. Codecs, sound and phone clips are in
 the [package README](packages/compresso/README.md#video-in-the-browser). The stable `latest`
 release (1.0.3) is images only.
-
-## Browser support
-
-| | Chrome, Edge, Samsung Internet | Firefox | Safari (macOS) | Safari (iOS, iPadOS) |
-|---|---|---|---|---|
-| **Input:** JPEG, PNG, GIF, WebP, AVIF | ✅ | ✅ | ✅ (WebP 14+, AVIF 16.4+) | ✅ (WebP 14+, AVIF 16.4+) |
-| **Input:** HEIC / HEIF | with `heic-to` | with `heic-to` | ✅ (17+) | ✅ (17+) |
-| `format: 'auto'` gives | WebP | WebP | JPEG | JPEG |
-| Oldest version for `compress()` | 81 (Samsung Internet 13) | 74 | 13.1 | 13.4 |
-
-Output is what the browser really encodes, measured on every pull request in Chromium, Firefox and
-WebKit, in the oldest and newest iOS simulators, and on real iPhones with iOS 17.6 and 26.6 through
-BrowserStack. AVIF output isn't used anywhere yet because no browser tested truly encodes it (iOS
-26 labels lossless bytes as AVIF; compresso.js checks the bytes). The full matrix, including the
-pool and the planner, is in the [package README](packages/compresso/README.md).
 
 ## Never bigger, and its limits
 
@@ -248,12 +251,12 @@ from `compresso.js/video`. See [Video in the browser](#video-in-the-browser).
 
 Compresso began as a research question. [Izaias Cavalcanti](https://portfolio.izaias.xyz/work/compresso),
 a product designer, studied why simple document uploads fail people on government, banking and
-health portals. The answer kept coming back the same: the system hands its own work to the person.
-Compress this, convert that, resize it to fit, on a phone, often in a hurry. His paper calls it
+health portals. The same problem appeared across very different services: people were expected
+to resize, convert or compress their documents themselves, often on a phone. His paper calls it
 [externalized processing](https://github.com/iziuqo/compresso/blob/main/_articles/%5BIzaias%5D%20Cognitive%20Distance%20in%20Document%20Submission%20Systems.pdf).
 
-compresso.js is the smallest fix he could find: give that work back to the form. The same
-library now runs the free [iPhone](https://apps.apple.com/app/id6829326032) and
+compresso.js is the fix that came out of it: the form does that work itself, before the upload.
+The same library now runs the free [iPhone](https://apps.apple.com/app/id6829326032) and
 [Android](https://play.google.com/store/apps/details?id=xyz.izaias.compresso) apps and the
 [web app](https://compresso.izaias.xyz/image/), so the photos in this 31-second film were made
 lighter by the code in this repo.
@@ -265,21 +268,20 @@ lighter by the code in this repo.
   </a>
 </p>
 
-The longer story is in [the case study](https://portfolio.izaias.xyz/work/compresso), the
-[design file on Figma Community](https://www.figma.com/community/file/1711939185360317203) and his
-book, [*From Cognitive Load to Cognitive Distance*](https://book.izaias.xyz). If your users ever
-meet a “File too large” of their own, he'd be glad to [hear about it](https://portfolio.izaias.xyz/contact).
+The longer story is in [the case study](https://portfolio.izaias.xyz/work/compresso) and the
+[design file on Figma Community](https://www.figma.com/community/file/1711939185360317203).
 
 ## Contributing
 
-Bug reports, framework recipes and benchmark photos are all welcome. Start with
+Found a browser or a photo that behaves differently? An issue with a file that reproduces it is
+the most useful thing you can send. Framework recipes and benchmark photos are welcome too. Start with
 [CONTRIBUTING.md](CONTRIBUTING.md) and the
 [good first issues](https://github.com/iziuqo/compresso/labels/good%20first%20issue).
 
 ## Support
 
-compresso.js is free and MIT licensed. If it saved someone an upload headache, a star helps other
-developers find it, and you can also [sponsor Izaias on GitHub](https://github.com/sponsors/iziuqo).
+compresso.js is free and MIT licensed. If you find it useful, a star helps other developers
+discover it. You can also [sponsor Izaias on GitHub](https://github.com/sponsors/iziuqo).
 
 ## License
 
