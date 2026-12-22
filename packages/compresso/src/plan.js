@@ -16,6 +16,9 @@
  *      worth writing: when it can't beat the source, the source comes back
  *      after that one encode. A conversion to another format still searches
  *      under the source's size, since the source isn't what was asked for.
+ *      `minQuality` puts a floor under that search: no answer is written
+ *      below it, so a photo that only fits by being crushed is resized
+ *      (rule 3) or, with no target, kept.
  *   3. When no quality meets the target (a 48 MP photo into "under 200 KB"),
  *      the long edge steps down, by 20% or by as much as the smallest encode
  *      says it must, and the search runs again, rather than failing. At a
@@ -46,6 +49,8 @@ const TYPICAL_PHOTO_BYTES = 3_000_000;
 export async function planPhoto(host, recipe, { signal, onProgress } = {}) {
   const format = resolveFormat(recipe.formats, host.formats);
   const quality = Math.min(1, Math.max(0.01, recipe.quality ?? 0.8));
+  // Never above the starting quality: a floor over it would forbid even the asked encode.
+  const floor = Math.min(quality, Math.max(0.01, recipe.minQuality ?? 0.01));
   // A missing, zero, negative or non-number target means no target.
   const target = recipe.targetBytes > 0 ? recipe.targetBytes : Infinity;
   const lossy = format !== 'png';
@@ -80,7 +85,7 @@ export async function planPhoto(host, recipe, { signal, onProgress } = {}) {
       // PNG ignores quality, and with no target, resize or conversion only
       // the asked quality is worth writing (COR-05): one encode fits or doesn't.
       const fit = lossy && (targetBinds || transformed)
-        ? await findQuality(measure, quality, ceiling, onStep)
+        ? await findQuality(measure, quality, ceiling, onStep, floor)
         : (await measure(quality)) <= ceiling ? quality : null;
       if (fit !== null) return await write(fit, false);
 

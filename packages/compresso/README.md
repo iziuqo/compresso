@@ -380,6 +380,9 @@ const decision = await planPhoto(
 
 When no quality meets `targetBytes`, the planner steps the long edge down, by 20% or by as much as
 the bytes still missing say, and searches again (never below 480 px), then gives the smallest file it can make with `missedTarget: true`.
+`minQuality` (default 0.01) puts a floor under the search: a photo that would only fit below it is
+resized instead, and with no target, one that can't beat its source above it is kept. For
+example, `minQuality: 0.5` means a photo is never crushed to save a few bytes.
 `findQuality` (the quality search on its own) and `resolveFormat` are exported too; see
 `types/plan.d.ts` for the full contract.
 
