@@ -6,6 +6,11 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ## [Unreleased]
 
+### Documentation
+- **A shorter repository README.** It opens on a real result and the problem it
+  solves, then the code, the proof and the limits; the full API stays in the
+  package README. The anchors other sites link to are kept and now tested.
+
 ## [1.1.0-beta.4] — 2026-12-21
 
 ### Fixed

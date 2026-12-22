@@ -6,7 +6,7 @@ import { anchors, ownAnchorLinks, readme } from './support/readmes.js';
  * reworded heading changes its anchor, so these must survive every edit.
  */
 const LINKED_FROM_OUTSIDE = {
-  repository: ['comparison', 'batch--parallel-compression'],
+  repository: ['comparison', 'batch--parallel-compression', 'browser-support', 'never-bigger-and-its-limits'],
   package: ['batch--workers'],
 };
 
