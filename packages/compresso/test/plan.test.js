@@ -127,6 +127,13 @@ describe('findQuality', () => {
     expect(await findQuality(encode, 0.8, 600_000, undefined, 0.5)).toBeGreaterThanOrEqual(0.5);
   });
 
+  it('searches past the first encode with a floor finer than its rounding', async () => {
+    const encode = async (q) => Math.round(1_000_000 * q);
+    const fit = await findQuality(encode, 0.8, 460_000, undefined, 0.3333);
+    expect(fit).toBeGreaterThanOrEqual(0.334);
+    expect(fit).toBeLessThanOrEqual(0.46);
+  });
+
   it('reports its progress up to 1', async () => {
     const steps = [];
     await findQuality(async () => 1000, 0.8, 10, (s) => steps.push(s));

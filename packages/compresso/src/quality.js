@@ -30,7 +30,8 @@ const MIN_QUALITY = 0.01;
  * @returns {Promise<number | null>}
  */
 export async function findQuality(encode, quality, ceiling, onStep, floor = MIN_QUALITY) {
-  const lowest = Math.max(MIN_QUALITY, floor);
+  // Rounded up the way guesses are rounded, so a floor like 0.3333 compares like for like.
+  const lowest = Math.ceil(Math.max(MIN_QUALITY, floor) * 1000) / 1000;
   // The nearest miss so far, and the point the next guess interpolates from:
   // the origin at first, then the previous miss, then the best fit.
   let q2 = quality;
