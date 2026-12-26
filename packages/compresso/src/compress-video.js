@@ -3,7 +3,8 @@
  *
  * The deciding is `planVideo` from compresso.js/plan, the same planner the
  * Compresso apps run on the phone: settings from the numbers, one encode,
- * and one correction pass when the encoder overshoots. This file is the
+ * one correction pass when the encoder overshoots, and one more at a smaller
+ * frame when the encoder ignores a lower bitrate. This file is the
  * browser host it drives: WebCodecs does the encoding, through Mediabunny,
  * which reads the source (MP4, MOV, WebM, MKV and more) and writes MP4.
  *
@@ -243,9 +244,26 @@ async function browserHost(mb, input, source, preferred, withAudio, storage) {
 
   /**
    * One Mediabunny conversion of the source to MP4, with `video` and `audio`
-   * as Mediabunny's track options, into memory or a new OPFS file.
+   * as Mediabunny's track options, into memory or a new OPFS file, tried once
+   * more when the browser's codec fails with an `EncodingError` midway:
+   * Firefox 162 on Windows did that 2 times in 15 jobs on clips of 10 s and
+   * longer (its video decoder, by the stack), and the same job passed when
+   * run again. A second failure is real and rejects.
    */
   async function convert(videoOptions, audioOptions, { signal, onProgress } = {}) {
+    // The retry starts again from 0: report only what passes the furthest point yet.
+    let furthest = 0;
+    const options = { signal, onProgress: (f) => f > furthest && onProgress?.((furthest = f)) };
+    try {
+      return await convertOnce(videoOptions, audioOptions, options);
+    } catch (error) {
+      if (error?.name !== 'EncodingError') throw error;
+      return convertOnce(videoOptions, audioOptions, options);
+    }
+  }
+
+  /** `convert` without the retry: a fresh conversion, so a fresh decoder and encoder. */
+  async function convertOnce(videoOptions, audioOptions, { signal, onProgress } = {}) {
     const sink = await openSink(mb, folder);
     const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: sink.fastStart }), target: sink.target });
     const conversion = await mb.Conversion.init({
@@ -310,7 +328,7 @@ async function browserHost(mb, input, source, preferred, withAudio, storage) {
       // The encoder passed its test encode (only such codecs are planned
       // for), so a missing picture is this file's fault: a cut-off clip did
       // it on iOS 26. Size alone is never refused: the planner corrects an
-      // overshoot, or keeps the source.
+      // overshoot, steps the frame down past an encoder's floor, or keeps the source.
       const broken = await missingPicture(mb, file, facts.durationMs);
       if (broken) {
         await removers.get(file)?.();

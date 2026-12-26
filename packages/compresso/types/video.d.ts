@@ -79,7 +79,7 @@ export interface CompressVideoOptions {
   storage?: 'auto' | 'memory' | 'disk';
   /** Cancels the job; it then rejects with an `AbortError`. */
   signal?: AbortSignal;
-  /** Progress, 0–1, across both passes when a second runs; it ends at 1. */
+  /** Progress, 0–1, across every pass that runs (up to three); it never goes back and ends at 1. */
   onProgress?: (progress: number) => void;
 }
 
@@ -125,7 +125,9 @@ export interface CompressVideoResult {
 
 /**
  * Make a video fit: at or under `maxSizeMB` when given, never bigger than the
- * source, as MP4, in at most two encodes. Reads MP4, MOV, WebM, MKV and more.
+ * source, as MP4, in two encodes at most (three when the browser's encoder
+ * ignores a lower bitrate, as Safari 26's does, the last at a smaller
+ * frame). Reads MP4, MOV, WebM, MKV and more.
  * Rejects when this browser can't (check `canCompressVideo` first). Every
  * encode is read back before it is returned: when it has no picture, the
  * output is deleted and the promise rejects with no `reason` (the file is

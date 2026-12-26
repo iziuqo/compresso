@@ -17,17 +17,22 @@ const h264 = (extra) => ({ codecs: ['h264'], ...extra });
 
 /**
  * A fake encoder whose output is `overshoot(pass)` times what the bitrates it
- * is given add up to, the way a hardware encoder misses its bitrate.
+ * is given add up to, the way a hardware encoder misses its bitrate. With
+ * `floor(settings)` (bits per pixel per frame), it never writes the picture
+ * under that, whatever it is asked for, as Safari 26's H.264 encoder does.
  */
-function fakeHost(source, { codecs = ['h264'], overshoot = () => 1 } = {}) {
+function fakeHost(source, { codecs = ['h264'], overshoot = () => 1, floor = () => 0 } = {}) {
   const calls = { encodes: [], keeps: 0, discards: 0 };
   const host = {
     source,
     codecs,
     async encode(settings) {
       calls.encodes.push(settings);
-      const nominal = ((settings.videoBitrate + settings.audioBitrate) * source.durationMs) / 8000;
-      const bytes = Math.round(nominal * overshoot(calls.encodes.length));
+      const picture = Math.max(
+        settings.videoBitrate * overshoot(calls.encodes.length),
+        floor(settings) * settings.width * settings.height * settings.fps,
+      );
+      const bytes = Math.round(((picture + settings.audioBitrate * overshoot(calls.encodes.length)) * source.durationMs) / 8000);
       return { result: { bytes, ...settings }, bytes };
     },
     async keep() {
@@ -165,6 +170,38 @@ describe('fitVideo', () => {
   });
 });
 
+describe('fitVideo with a floor', () => {
+  const minutes = (n) => clip({ width: 1280, height: 720, durationMs: n * 60_000, originalSize: 60 * MB });
+
+  it('is the same plan with a floor of 0 or none', () => {
+    for (const recipe of [h264(), h264({ targetBytes: 10 * MB }), h264({ targetBytes: 0.5 * MB })]) {
+      expect(fitVideo(clip(), recipe, 1.2, 0)).toEqual(fitVideo(clip(), recipe, 1.2));
+    }
+  });
+
+  it('with a target, picks the largest frame whose floor fits, down to 240p only with a floor', () => {
+    // 0.034 bits per pixel per frame: what Safari 26 on a Mac wrote at 360p30.
+    const settings = fitVideo(minutes(6), h264({ targetBytes: 10 * MB }), 1, 0.034);
+    expect(settings.height).toBe(240);
+    expect(settings.bytes).toBeLessThanOrEqual(10 * MB);
+    expect(fitVideo(minutes(6), h264({ targetBytes: 10 * MB })).height).toBe(360);
+  });
+
+  it('without a target, steps the frame down at its own frame rate instead of keeping the source', () => {
+    // A 1080p30 clip at 12 Mbps, and the 0.21 bits iOS 26 wrote for it.
+    const source = clip({ width: 1920, height: 1080, durationMs: 10_000, originalSize: 15.1e6 });
+    expect(fitVideo(source, h264(), 2.2).height).toBe(1080); // without a floor, fewer bits at full size
+    const settings = fitVideo(source, h264(), 2.2, 0.21);
+    expect(settings).toMatchObject({ height: 720, fps: 30 });
+    expect(settings.bytes).toBeLessThan(15.1e6);
+  });
+
+  it('still keeps the source when no smaller frame beats it', () => {
+    const tiny = clip({ width: 320, height: 240, durationMs: 10_000, originalSize: 100_000 });
+    expect(fitVideo(tiny, h264(), 1, 0.5)).toBeNull();
+  });
+});
+
 describe('planVideo', () => {
   it('without a target, corrects an encoder that writes twice the bitrate asked, instead of keeping the source', async () => {
     // A 1080p60 phone clip at 14 Mbps; the encoder doubles every bitrate, as Chrome on Android did at 60 fps.
@@ -224,6 +261,79 @@ describe('planVideo', () => {
     const { host: wild, calls: wildCalls } = fakeHost(clip(), { overshoot: () => 1e3 });
     expect(await planVideo(wild, h264())).toMatchObject({ kept: true, missedTarget: false });
     expect(wildCalls.discards).toBe(1);
+  });
+
+  it('runs one more pass at a smaller frame when the encoder ignores a lower bitrate (Safari 26)', async () => {
+    // Safari on a Mac: 0.032 bits per pixel per frame at 720p, 0.034 below; it honours a high ask at 0.74 of it.
+    const floor = (s) => (s.height >= 720 ? 0.032 : 0.034);
+    const sixMinutes = clip({ width: 1280, height: 720, durationMs: 360_000, originalSize: 60 * MB });
+    const { host, calls } = fakeHost(sixMinutes, { overshoot: () => 0.74, floor });
+    const decision = await planVideo(host, h264({ targetBytes: 10 * MB }));
+    expect(calls.encodes.map((s) => s.height)).toEqual([360, 360, 240]);
+    expect(calls.discards).toBe(2);
+    expect(decision).toMatchObject({ kept: false, missedTarget: false });
+    expect(decision.result.bytes).toBeLessThanOrEqual(10 * MB);
+  });
+
+  it('meets a 4K60 target on iOS 26 one rung down', async () => {
+    const fourK = clip({ fps: 60, durationMs: 10_000, originalSize: 60 * MB });
+    const { host, calls } = fakeHost(fourK, { floor: () => 0.14 });
+    const decision = await planVideo(host, h264({ targetBytes: 18 * MB }));
+    expect(calls.encodes).toHaveLength(3);
+    expect(calls.encodes[2]).toMatchObject({ height: 1080, fps: 30 });
+    expect(decision.missedTarget).toBe(false);
+  });
+
+  it('shrinks, rather than keeps, a clip whose floor sat above the source without a target (iOS 26)', async () => {
+    const phone = clip({ width: 1920, height: 1080, durationMs: 10_000, originalSize: 15.1e6 });
+    const { host, calls } = fakeHost(phone, { floor: () => 0.21 });
+    const decision = await planVideo(host, h264());
+    expect(calls.encodes.map((s) => s.height)).toEqual([1080, 1080, 720]);
+    expect(decision.kept).toBe(false);
+    expect(decision.result.bytes).toBeLessThan(15.1e6);
+  });
+
+  it('gives an honest encoder no third pass, even when it misses by jitter', async () => {
+    const { host: steady, calls: steadyCalls } = fakeHost(clip(), { overshoot: () => 2 });
+    await planVideo(steady, h264({ targetBytes: 50 * MB }));
+    // The same two plans as before floors existed: the first, then the overshoot priced in.
+    const first = fitVideo(clip(), h264({ targetBytes: 50 * MB }));
+    const second = fitVideo(clip(), h264({ targetBytes: 50 * MB }), 2);
+    expect(steadyCalls.encodes).toEqual([first, second]);
+    const { host: jitter, calls: jitterCalls } = fakeHost(clip(), { overshoot: (pass) => (pass === 1 ? 2 : 2.24) });
+    expect((await planVideo(jitter, h264({ targetBytes: 50 * MB }))).missedTarget).toBe(true);
+    expect(jitterCalls.encodes).toHaveLength(2);
+  });
+
+  it('infers nothing, and runs no third pass, when the correction stepped a rung down', async () => {
+    // 37.3 MB puts the first plan at 1080p just over the clean line, so the
+    // correction drops to 720p and asks for more bits per pixel: a miss
+    // there says nothing about a floor.
+    const { host, calls } = fakeHost(clip(), { overshoot: (pass) => (pass === 1 ? 1.1 : 1.25) });
+    const decision = await planVideo(host, h264({ targetBytes: 37.3e6 }));
+    expect(calls.encodes.map((s) => s.height)).toEqual([1080, 720]);
+    expect(decision.missedTarget).toBe(true);
+  });
+
+  it('runs no extra pass when a floor leaves no smaller frame', async () => {
+    const tiny = clip({ width: 426, height: 240, durationMs: 360_000, originalSize: 60 * MB });
+    const { host, calls } = fakeHost(tiny, { floor: () => 0.1 });
+    await planVideo(host, h264({ targetBytes: 10 * MB }));
+    expect(calls.encodes).toHaveLength(2);
+  });
+
+  it('never moves its progress back over three passes, and ends at 1', async () => {
+    const seen = [];
+    const fakeWithProgress = fakeHost(clip({ width: 1920, height: 1080, durationMs: 10_000, originalSize: 15.1e6 }), { floor: () => 0.21 });
+    const encode = fakeWithProgress.host.encode;
+    fakeWithProgress.host.encode = async (settings, options) => {
+      for (const f of [0, 0.5, 1]) options.onProgress(f);
+      return encode(settings, options);
+    };
+    await planVideo(fakeWithProgress.host, h264(), { onProgress: (p) => seen.push(p) });
+    expect(fakeWithProgress.calls.encodes).toHaveLength(3);
+    expect(seen).toEqual([...seen].sort((a, b) => a - b));
+    expect(seen.at(-1)).toBe(1);
   });
 
   it('ends its progress at 1', async () => {
