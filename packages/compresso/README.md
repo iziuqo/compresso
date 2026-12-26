@@ -391,11 +391,9 @@ example, `minQuality: 0.5` means a photo is never crushed to save a few bytes.
 Phones encode video on a hardware chip, so a clip can't be test-encoded ten times like a photo.
 `planVideo` works the settings out from the numbers instead, the host encodes once, and if the
 encoder overshoots (hardware lands within about 5–10% of the bitrate it's asked for), one
-correction pass runs with the overshoot priced in. When an encoder ignores the lower bitrate
-(Safari 26's H.264 encoder has a floor that grows with the frame, measured on a Mac and an
-iPhone in December 2026), one more pass runs at a smaller frame, so `targetBytes` is still met.
-The host can be Media3 on Android, AVFoundation on iOS or WebCodecs; compresso.js itself never
-touches a frame.
+correction pass runs with the overshoot priced in. When an encoder ignores a lower bitrate
+(Safari 26 has a floor per frame size), one more pass runs at a smaller frame. The host can be
+Media3 on Android, AVFoundation on iOS or WebCodecs; compresso.js itself never touches a frame.
 
 ```js
 import { planVideo } from 'compresso.js/plan';
@@ -418,11 +416,9 @@ Without a target, `quality` (default 0.8) sets the bits per pixel at the source'
 one, the budget becomes a bitrate (8% left for MP4 overhead and encoder misses), the frame rate
 caps at 30, AAC audio takes 96 kbps (64 kbps when tight), and the resolution steps down a ladder
 of standard heights (2160, 1440, 1080, 720, 540, 480, 360) until each pixel gets enough bits to
-look clean rather than blocky. An encoder with a bitrate floor (found by the correction pass)
-also gets a 240p rung and, without a target, a smaller frame rather than a kept source. The output
-is never bigger than the source. `fitVideo(source, recipe, overshoot, floor)` is the pure first
-step on its own, for hosts that run their own encode loop, and
-`allocateBudget` splits one budget across videos the same way it does across photos.
+look clean rather than blocky; an encoder with a floor also gets a 240p rung. The output is
+never bigger than the source. `fitVideo(source, recipe, overshoot, floor)` is the pure first
+step on its own, for hosts that run their own encode loop, and `allocateBudget` splits one budget across videos the same way it does across photos.
 
 ### Video in the browser
 
@@ -450,9 +446,8 @@ budgets for its bitrate, unless `maxSizeMB` leaves it too little room: then it i
 at 96 or 64 kbps where the browser can; other sound (Opus, MP3) becomes AAC where the browser encodes AAC and can decode it, since
 only AAC plays in every MP4 player, and is copied where it doesn't (Firefox, Linux Chromium);
 `audio: false` drops it. As with photos, the result is never bigger than the source, and
-`missedTarget` says when `maxSizeMB` was out of reach. On a browser whose encoder has a
-bitrate floor (Safari 26), `width` and `height` can come back smaller than the source even
-without `maxSizeMB`: that is how the clip still gets lighter. `canCompressVideo()` never rejects: without
+`missedTarget` says when `maxSizeMB` was out of reach. On Safari 26, `width` and `height` can
+come back smaller even without `maxSizeMB`: its encoder's floor leaves no other way to shrink. `canCompressVideo()` never rejects: without
 WebCodecs, a working encoder or Mediabunny, it says why in `reason`. Working is tested: the first
 call runs a two-second test encode, and a browser whose encoder ignores its bitrate (Safari on
 iOS 16.4–17.x) gets `'no-encoder'`. Every output is also read back, so a file with no picture is
@@ -486,7 +481,7 @@ Not on a re-encode. An original that comes back untouched (`kept: true`) keeps a
 Use `createPool()` from `compresso.js/pool` instead of calling `compress()` directly — same options, same result shape, but backed by a Web Worker pool with crash/timeout recovery. See [Batch & Workers](#batch--workers).
 
 ### How do I compress a video in the browser before upload?
-`compressVideo(file, { maxSizeMB: 8 })` from `compresso.js/video` makes an MP4 under 8 MB with WebCodecs, in two encodes at most (three when the browser's encoder ignores a lower bitrate, as Safari 26's does), never bigger than the source, with no server. It needs the optional `mediabunny` package. See [Video in the browser](#video-in-the-browser).
+`compressVideo(file, { maxSizeMB: 8 })` from `compresso.js/video` makes an MP4 under 8 MB with WebCodecs, in two encodes (three on Safari 26) at most, never bigger than the source, with no server. It needs the optional `mediabunny` package. See [Video in the browser](#video-in-the-browser).
 
 ### Does this need a server or backend?
 No. Everything runs client-side via the Canvas API — no servers, no API keys, no image ever leaves the browser until you upload the result yourself.
