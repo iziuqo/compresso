@@ -31,10 +31,11 @@
  * blame). One merely bigger than planned is the planner's to correct, or it
  * keeps the source. A broken file is never returned.
  *
- * Big files: the source is read a slice at a time, never loaded whole. The output goes to memory for a small source, and for a big
- * one to the origin private file system (OPFS), so a 1 GB clip never holds
- * its MP4 in RAM. Both keep "fast start" (the index first, so a player can
- * begin early): memory writes it last into the front, disk reserves room.
+ * Big files: the source is read a slice at a time, never loaded whole. The
+ * output goes to memory for a small source and to the origin private file
+ * system (OPFS) for a big one, so a 1 GB clip never holds its MP4 in RAM.
+ * Both keep "fast start" (the index first, so a player can begin early):
+ * memory writes it last into the front, disk reserves room.
  */
 import { throwIfAborted } from './host.js';
 import { planVideo } from './plan.js';
@@ -241,12 +242,12 @@ async function browserHost(mb, input, source, preferred, withAudio, storage) {
   /**
    * One Mediabunny conversion of the source to MP4, with `video` and `audio`
    * as Mediabunny's track options, into memory or a new OPFS file, tried once
-   * more on software codecs after an `EncodingError` midway (Firefox 162 on
-   * Windows: 3 in 30 jobs, decoder or encoder; the same settings failed
-   * again). If that fails too, the first error rejects.
+   * more on software codecs after an `EncodingError` (Firefox 162 on Windows
+   * hit one in its decoder, and one in its encoder that recurred on the same
+   * settings). If that fails too, the first error rejects.
    */
   async function convert(videoOptions, audioOptions, { signal, onProgress } = {}) {
-    // The retry starts again from 0: report only what passes the furthest point yet.
+    // The retry restarts at 0: report only progress past the furthest yet.
     let furthest = 0;
     const options = { signal, onProgress: (f) => f > furthest && onProgress?.((furthest = f)) };
     try {
@@ -258,7 +259,7 @@ async function browserHost(mb, input, source, preferred, withAudio, storage) {
     }
   }
 
-  /** `convert` without the retry: a fresh conversion, so a fresh decoder and encoder. */
+  /** `convert` without the retry: a fresh conversion, decoder and encoder. */
   async function convertOnce(videoOptions, audioOptions, { signal, onProgress } = {}) {
     const sink = await openSink(mb, folder);
     const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: sink.fastStart }), target: sink.target });

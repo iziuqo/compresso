@@ -25,6 +25,8 @@ let heights;
 let decoderFailed;
 /** The `hardwareAcceleration` hint each conversion was given. */
 let hints;
+/** Called by the `software-aborts` fault as its software retry starts: the user cancels then. */
+let onSoftwareRetry;
 
 /** A fake MP4 of `bytes` bytes holding `packets` video packets over `seconds`. */
 function fakeMp4(bytes, packets, seconds) {
@@ -77,7 +79,8 @@ vi.mock('mediabunny', () => {
           // Firefox on Windows: its encoder fails on the hardware path; `software-broken` has no software path either.
           const software = video.hardwareAcceleration === 'prefer-software';
           if (fault === 'software-broken' && software) throw new Error('no software encoder');
-          if (fault === 'decoder' || (fault === 'decoder-once' && !decoderFailed) || (['encoder', 'software-broken'].includes(fault) && !software)) {
+          if (fault === 'software-aborts' && software) { onSoftwareRetry(); throw new Error('cancelled'); }
+          if (fault === 'decoder' || (fault === 'decoder-once' && !decoderFailed) || (['encoder', 'software-broken', 'software-aborts'].includes(fault) && !software)) {
             this.onProgress?.(0.4); // it fails midway
             decoderFailed = true;
             throw Object.assign(new Error('The given encoding is not supported.'), { name: 'EncodingError' });
@@ -165,6 +168,15 @@ describe('compressVideo with a broken encoder', () => {
     const result = await compressVideo(source());
     expect(hints).toEqual([undefined, 'prefer-software']);
     expect(result.kept).toBe(false);
+  });
+
+  it('rejects as aborted, not with the codec error, when the user cancels during the retry', async () => {
+    const { compressVideo } = await load();
+    fault = 'software-aborts';
+    const controller = new AbortController();
+    onSoftwareRetry = () => controller.abort();
+    const error = await compressVideo(source(), { signal: controller.signal }).catch((e) => e);
+    expect(error.name).toBe('AbortError');
   });
 
   it('rejects with the first error when the software retry fails too', async () => {
