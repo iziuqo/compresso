@@ -6,6 +6,8 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ## [Unreleased]
 
+## [1.1.0-beta.7] — 2026-12-26
+
 ### Fixed
 
 - **`maxSizeMB` is met on Safari 26.** Its H.264 encoder has a bitrate floor
@@ -848,7 +850,8 @@ Initial release.
 - `format: 'auto'` (AVIF → WebP → JPEG), `maxSizeMB` target via quality binary search,
   progress callbacks, `AbortSignal` support, and TypeScript types.
 
-[Unreleased]: https://github.com/iziuqo/compresso/compare/v1.1.0-beta.6...HEAD
+[Unreleased]: https://github.com/iziuqo/compresso/compare/v1.1.0-beta.7...HEAD
+[1.1.0-beta.7]: https://github.com/iziuqo/compresso/compare/v1.1.0-beta.6...v1.1.0-beta.7
 [1.1.0-beta.6]: https://github.com/iziuqo/compresso/compare/v1.1.0-beta.5...v1.1.0-beta.6
 [1.1.0-beta.5]: https://github.com/iziuqo/compresso/compare/v1.1.0-beta.4...v1.1.0-beta.5
 [1.1.0-beta.4]: https://github.com/iziuqo/compresso/compare/v1.1.0-beta.3...v1.1.0-beta.4
