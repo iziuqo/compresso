@@ -70,7 +70,9 @@ vi.mock('mediabunny', () => {
         isValid: true, discardedTracks: [],
         async execute() {
           // Firefox on Windows: its decoder fails with an EncodingError, once or every time.
+          this.onProgress?.(0); // as Mediabunny does when a conversion starts
           if (fault === 'decoder' || (fault === 'decoder-once' && !decoderFailed)) {
+            this.onProgress?.(0.4); // it fails midway
             decoderFailed = true;
             throw Object.assign(new Error('The given encoding is not supported.'), { name: 'EncodingError' });
           }
@@ -143,7 +145,9 @@ describe('compressVideo with a broken encoder', () => {
   it('tries a conversion once more when the codec fails with an EncodingError midway', async () => {
     const { compressVideo } = await load();
     fault = 'decoder-once';
-    const result = await compressVideo(source());
+    const seen = [];
+    const result = await compressVideo(source(), { onProgress: (p) => seen.push(p) });
+    expect(seen).toEqual([...seen].sort((x, y) => x - y)); // the retry never moves progress back
     expect(soundOptions).toHaveLength(2); // one conversion each: the failed try, then the one that worked
     expect(result.kept).toBe(false);
   });

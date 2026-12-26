@@ -250,7 +250,10 @@ async function browserHost(mb, input, source, preferred, withAudio, storage) {
    * longer (its video decoder, by the stack), and the same job passed when
    * run again. A second failure is real and rejects.
    */
-  async function convert(videoOptions, audioOptions, options = {}) {
+  async function convert(videoOptions, audioOptions, { signal, onProgress } = {}) {
+    // The retry starts again from 0: report only what passes the furthest point yet.
+    let furthest = 0;
+    const options = { signal, onProgress: (f) => f > furthest && onProgress?.((furthest = f)) };
     try {
       return await convertOnce(videoOptions, audioOptions, options);
     } catch (error) {
