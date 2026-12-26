@@ -244,9 +244,23 @@ async function browserHost(mb, input, source, preferred, withAudio, storage) {
 
   /**
    * One Mediabunny conversion of the source to MP4, with `video` and `audio`
-   * as Mediabunny's track options, into memory or a new OPFS file.
+   * as Mediabunny's track options, into memory or a new OPFS file, tried once
+   * more when the browser's codec fails with an `EncodingError` midway:
+   * Firefox 162 on Windows did that 2 times in 15 jobs on clips of 10 s and
+   * longer (its video decoder, by the stack), and the same job passed when
+   * run again. A second failure is real and rejects.
    */
-  async function convert(videoOptions, audioOptions, { signal, onProgress } = {}) {
+  async function convert(videoOptions, audioOptions, options = {}) {
+    try {
+      return await convertOnce(videoOptions, audioOptions, options);
+    } catch (error) {
+      if (error?.name !== 'EncodingError') throw error;
+      return convertOnce(videoOptions, audioOptions, options);
+    }
+  }
+
+  /** `convert` without the retry: a fresh conversion, so a fresh decoder and encoder. */
+  async function convertOnce(videoOptions, audioOptions, { signal, onProgress } = {}) {
     const sink = await openSink(mb, folder);
     const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: sink.fastStart }), target: sink.target });
     const conversion = await mb.Conversion.init({

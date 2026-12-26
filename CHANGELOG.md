@@ -18,6 +18,10 @@ All notable changes to `compresso.js` are documented here. The format is based o
   stepped down a rung instead of kept.
   For planner hosts: up to three `encode` calls; `fitVideo` takes the floor
   as a fourth argument; progress is spread over every pass.
+- **`compressVideo` tries a conversion once more after an `EncodingError`.**
+  Firefox 162 on Windows failed 2 of 15 real-device jobs midway with
+  "The given encoding is not supported" (from its video decoder), and the
+  same job passed when run again. A second failure still rejects.
 
 ## [1.1.0-beta.6] — 2026-12-22
 

@@ -21,6 +21,8 @@ let sound;
 let soundOptions;
 /** The frame height each conversion was asked for. */
 let heights;
+/** Whether the `decoder-once` fault has failed its one conversion yet. */
+let decoderFailed;
 
 /** A fake MP4 of `bytes` bytes holding `packets` video packets over `seconds`. */
 function fakeMp4(bytes, packets, seconds) {
@@ -67,6 +69,11 @@ vi.mock('mediabunny', () => {
       return {
         isValid: true, discardedTracks: [],
         async execute() {
+          // Firefox on Windows: its decoder fails with an EncodingError, once or every time.
+          if (fault === 'decoder' || (fault === 'decoder-once' && !decoderFailed)) {
+            decoderFailed = true;
+            throw Object.assign(new Error('The given encoding is not supported.'), { name: 'EncodingError' });
+          }
           const planned = Math.ceil((video.quality?.bitrate ?? 0) * 10 / 8);
           heights.push(video.height);
           // The floor: 0.25 bits per pixel per frame, near the 0.21 iOS 26 wrote for a 1080p30 clip, so this 16 MB one would grow.
@@ -101,6 +108,7 @@ beforeEach(() => {
   sound = null;
   soundOptions = [];
   heights = [];
+  decoderFailed = false;
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -130,6 +138,22 @@ describe('compressVideo with a broken encoder', () => {
     expect(heights).toEqual([1080, 1080, 720]);
     expect(result.kept).toBe(false);
     expect(result.size).toBeLessThan(16 * MB);
+  });
+
+  it('tries a conversion once more when the codec fails with an EncodingError midway', async () => {
+    const { compressVideo } = await load();
+    fault = 'decoder-once';
+    const result = await compressVideo(source());
+    expect(soundOptions).toHaveLength(2); // one conversion each: the failed try, then the one that worked
+    expect(result.kept).toBe(false);
+  });
+
+  it('rejects when the codec fails twice', async () => {
+    const { compressVideo } = await load();
+    fault = 'decoder';
+    const error = await compressVideo(source()).catch((e) => e);
+    expect(error.name).toBe('EncodingError');
+    expect(soundOptions).toHaveLength(2);
   });
 
   it('never rejects an honest encoder for size alone: the planner corrects it', async () => {
