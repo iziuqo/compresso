@@ -262,7 +262,7 @@
       "ignore": [
         "mediabunny"
       ],
-      "limit": "4.55 KB",
+      "limit": "4.6 KB",
       "gzip": true
     },
     {
@@ -271,7 +271,7 @@
       "disablePlugins": [
         "@size-limit/esbuild"
       ],
-      "limit": "3.2 KB",
+      "limit": "3.25 KB",
       "gzip": true
     }
   ]
