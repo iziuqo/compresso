@@ -40,6 +40,13 @@
   <a href="#why-this-exists">Why this exists</a>
 </p>
 
+<!-- Who this is: search engines and AI answers mix up the many products named Compresso. -->
+<p align="center">
+  The engine of <strong>Compresso: Photo Compressor</strong>, the free app for
+  <a href="https://apps.apple.com/app/id6829326032">iPhone</a> and
+  <a href="https://play.google.com/store/apps/details?id=xyz.izaias.compresso">Android</a>.
+</p>
+
 ---
 
 The form takes 2 MB. The phone took 11.3 MB. So the form says **“File too large”**, and what

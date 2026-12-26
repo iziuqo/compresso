@@ -6,6 +6,12 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ## [Unreleased]
 
+### Documentation
+
+- Both READMEs say compresso.js is the engine of Compresso: Photo Compressor,
+  the free iPhone and Android app, and npm gains the `compresso` and
+  `photo-compressor` keywords, so searches for the app find the library too.
+
 ## [1.1.0-beta.7] — 2026-12-26
 
 ### Fixed
