@@ -7,7 +7,8 @@
  * settings from the numbers (`fitVideo`, pure), the host encodes once, and
  * when the encoder overshoots (hardware lands within about 5–10% of the
  * bitrate it is asked for) one corrective pass runs with the overshoot priced
- * in (`planVideo`). The host can be Media3 on Android, AVFoundation on iOS,
+ * in (`planVideo`), and one more at a smaller frame when that correction
+ * shows the encoder ignores a lower bitrate (rule 6). The host can be Media3 on Android, AVFoundation on iOS,
  * WebCodecs or a test fake.
  *
  * The rules:

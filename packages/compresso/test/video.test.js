@@ -296,10 +296,23 @@ describe('planVideo', () => {
   it('gives an honest encoder no third pass, even when it misses by jitter', async () => {
     const { host: steady, calls: steadyCalls } = fakeHost(clip(), { overshoot: () => 2 });
     await planVideo(steady, h264({ targetBytes: 50 * MB }));
-    expect(steadyCalls.encodes).toHaveLength(2);
+    // The same two plans as before floors existed: the first, then the overshoot priced in.
+    const first = fitVideo(clip(), h264({ targetBytes: 50 * MB }));
+    const second = fitVideo(clip(), h264({ targetBytes: 50 * MB }), 2);
+    expect(steadyCalls.encodes).toEqual([first, second]);
     const { host: jitter, calls: jitterCalls } = fakeHost(clip(), { overshoot: (pass) => (pass === 1 ? 2 : 2.24) });
     expect((await planVideo(jitter, h264({ targetBytes: 50 * MB }))).missedTarget).toBe(true);
     expect(jitterCalls.encodes).toHaveLength(2);
+  });
+
+  it('infers nothing, and runs no third pass, when the correction stepped a rung down', async () => {
+    // 37.3 MB puts the first plan at 1080p just over the clean line, so the
+    // correction drops to 720p and asks for more bits per pixel: a miss
+    // there says nothing about a floor.
+    const { host, calls } = fakeHost(clip(), { overshoot: (pass) => (pass === 1 ? 1.1 : 1.25) });
+    const decision = await planVideo(host, h264({ targetBytes: 37.3e6 }));
+    expect(calls.encodes.map((s) => s.height)).toEqual([1080, 720]);
+    expect(decision.missedTarget).toBe(true);
   });
 
   it('runs no extra pass when a floor leaves no smaller frame', async () => {

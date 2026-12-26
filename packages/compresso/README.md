@@ -418,8 +418,10 @@ Without a target, `quality` (default 0.8) sets the bits per pixel at the source'
 one, the budget becomes a bitrate (8% left for MP4 overhead and encoder misses), the frame rate
 caps at 30, AAC audio takes 96 kbps (64 kbps when tight), and the resolution steps down a ladder
 of standard heights (2160, 1440, 1080, 720, 540, 480, 360) until each pixel gets enough bits to
-look clean rather than blocky. The output is never bigger than the source. `fitVideo(source,
-recipe)` is the pure first step on its own, for hosts that run their own encode loop, and
+look clean rather than blocky. An encoder with a bitrate floor (found by the correction pass)
+also gets a 240p rung and, without a target, a smaller frame rather than a kept source. The output
+is never bigger than the source. `fitVideo(source, recipe, overshoot, floor)` is the pure first
+step on its own, for hosts that run their own encode loop, and
 `allocateBudget` splits one budget across videos the same way it does across photos.
 
 ### Video in the browser
@@ -448,7 +450,9 @@ budgets for its bitrate, unless `maxSizeMB` leaves it too little room: then it i
 at 96 or 64 kbps where the browser can; other sound (Opus, MP3) becomes AAC where the browser encodes AAC and can decode it, since
 only AAC plays in every MP4 player, and is copied where it doesn't (Firefox, Linux Chromium);
 `audio: false` drops it. As with photos, the result is never bigger than the source, and
-`missedTarget` says when `maxSizeMB` was out of reach. `canCompressVideo()` never rejects: without
+`missedTarget` says when `maxSizeMB` was out of reach. On a browser whose encoder has a
+bitrate floor (Safari 26), `width` and `height` can come back smaller than the source even
+without `maxSizeMB`: that is how the clip still gets lighter. `canCompressVideo()` never rejects: without
 WebCodecs, a working encoder or Mediabunny, it says why in `reason`. Working is tested: the first
 call runs a two-second test encode, and a browser whose encoder ignores its bitrate (Safari on
 iOS 16.4–17.x) gets `'no-encoder'`. Every output is also read back, so a file with no picture is
