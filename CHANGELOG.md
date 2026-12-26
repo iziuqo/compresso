@@ -6,6 +6,19 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ## [Unreleased]
 
+### Fixed
+
+- **`maxSizeMB` is met on Safari 26.** Its H.264 encoder has a bitrate floor
+  that grows with the frame and ignores a lower ask, so the correction pass
+  wrote the same file: a 6 minute 720p clip aimed at 10 MB came out at 13 to
+  14 MB (measured on a Mac and an iPhone, December 2026). When a correction
+  changes nothing, `planVideo` now takes what the encoder wrote as its floor
+  and runs one more pass at the largest frame that fits (down to 240p).
+  Without a target, a clip the floor would make bigger than its source is
+  stepped down a rung instead of kept.
+  For planner hosts: up to three `encode` calls; `fitVideo` takes the floor
+  as a fourth argument; progress is spread over every pass.
+
 ## [1.1.0-beta.6] — 2026-12-22
 
 ### Fixed

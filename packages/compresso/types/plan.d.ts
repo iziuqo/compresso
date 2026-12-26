@@ -182,14 +182,15 @@ export interface VideoSettings {
   audioBitrate: number;
   /** Copy the source's sound track as is (`VideoSource.audioBitrate`) rather than encode it at `audioBitrate`. */
   copyAudio: boolean;
-  /** Expected output size in bytes. Above the target only when the target is out of reach. */
+  /** Expected output size in bytes, a measured encoder floor included. Above the target only when the target is out of reach. */
   bytes: number;
 }
 
 /**
- * One video, as the host sees it. The planner calls `encode` once, or twice
- * when the first output misses its ceiling (`discard` frees the miss), or
- * `keep` instead when nothing smaller is possible. `R` is whatever the host
+ * One video, as the host sees it. The planner calls `encode` once, twice
+ * when the first output misses its ceiling (`discard` frees the miss), and a
+ * third time, at a smaller frame, when the encoder ignored the lower bitrate
+ * of the second; or `keep` instead when nothing smaller is possible. `R` is whatever the host
  * returns for a finished file; the planner passes it through.
  */
 export interface VideoHost<R> {
@@ -217,12 +218,15 @@ export interface VideoDecision<R> {
   missedTarget: boolean;
 }
 
-/** Plan and encode one video through `host`: at most two encodes. */
+/** Plan and encode one video through `host`: at most three encodes. */
 export function planVideo<R>(host: VideoHost<R>, recipe: VideoRecipe, options?: PlanOptions): Promise<VideoDecision<R>>;
 
 /**
  * The settings for `source` with the first of `recipe.codecs`, or null when
  * the source should be kept. Pure. `overshoot` is how much bigger than
- * estimated the last encode came out (default 1).
+ * estimated the last encode came out (default 1). `floor` is the bits per
+ * pixel per frame the encoder would not go under (default 0, none): with
+ * one, the frame steps down, to 240p at the least, rather than the source
+ * being kept.
  */
-export function fitVideo(source: VideoSource, recipe: VideoRecipe, overshoot?: number): VideoSettings | null;
+export function fitVideo(source: VideoSource, recipe: VideoRecipe, overshoot?: number, floor?: number): VideoSettings | null;

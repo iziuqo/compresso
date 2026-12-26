@@ -3,7 +3,8 @@
  *
  * The deciding is `planVideo` from compresso.js/plan, the same planner the
  * Compresso apps run on the phone: settings from the numbers, one encode,
- * and one correction pass when the encoder overshoots. This file is the
+ * one correction pass when the encoder overshoots, and one more at a smaller
+ * frame when the encoder ignores a lower bitrate. This file is the
  * browser host it drives: WebCodecs does the encoding, through Mediabunny,
  * which reads the source (MP4, MOV, WebM, MKV and more) and writes MP4.
  *
@@ -310,7 +311,7 @@ async function browserHost(mb, input, source, preferred, withAudio, storage) {
       // The encoder passed its test encode (only such codecs are planned
       // for), so a missing picture is this file's fault: a cut-off clip did
       // it on iOS 26. Size alone is never refused: the planner corrects an
-      // overshoot, or keeps the source.
+      // overshoot, steps the frame down past an encoder's floor, or keeps the source.
       const broken = await missingPicture(mb, file, facts.durationMs);
       if (broken) {
         await removers.get(file)?.();

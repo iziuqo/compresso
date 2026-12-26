@@ -391,8 +391,11 @@ example, `minQuality: 0.5` means a photo is never crushed to save a few bytes.
 Phones encode video on a hardware chip, so a clip can't be test-encoded ten times like a photo.
 `planVideo` works the settings out from the numbers instead, the host encodes once, and if the
 encoder overshoots (hardware lands within about 5–10% of the bitrate it's asked for), one
-correction pass runs with the overshoot priced in. The host can be Media3 on Android,
-AVFoundation on iOS or WebCodecs; compresso.js itself never touches a frame.
+correction pass runs with the overshoot priced in. When an encoder ignores the lower bitrate
+(Safari 26's H.264 encoder has a floor that grows with the frame, measured on a Mac and an
+iPhone in December 2026), one more pass runs at a smaller frame, so `targetBytes` is still met.
+The host can be Media3 on Android, AVFoundation on iOS or WebCodecs; compresso.js itself never
+touches a frame.
 
 ```js
 import { planVideo } from 'compresso.js/plan';
@@ -479,7 +482,7 @@ Not on a re-encode. An original that comes back untouched (`kept: true`) keeps a
 Use `createPool()` from `compresso.js/pool` instead of calling `compress()` directly — same options, same result shape, but backed by a Web Worker pool with crash/timeout recovery. See [Batch & Workers](#batch--workers).
 
 ### How do I compress a video in the browser before upload?
-`compressVideo(file, { maxSizeMB: 8 })` from `compresso.js/video` makes an MP4 under 8 MB with WebCodecs, in at most two encodes, never bigger than the source, with no server. It needs the optional `mediabunny` package. See [Video in the browser](#video-in-the-browser).
+`compressVideo(file, { maxSizeMB: 8 })` from `compresso.js/video` makes an MP4 under 8 MB with WebCodecs, in two encodes at most (three when the browser's encoder ignores a lower bitrate, as Safari 26's does), never bigger than the source, with no server. It needs the optional `mediabunny` package. See [Video in the browser](#video-in-the-browser).
 
 ### Does this need a server or backend?
 No. Everything runs client-side via the Canvas API — no servers, no API keys, no image ever leaves the browser until you upload the result yourself.

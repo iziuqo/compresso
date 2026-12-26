@@ -28,11 +28,31 @@
  *      the picture, or miss the target outright, so the track is re-encoded.
  *   5. Never below the floor: the picture always gets at least 100 kbps, so
  *      a tiny clip is kept rather than encoded to mush.
+ *   6. An encoder that ignores a lower bitrate has a floor of its own: the
+ *      frame steps down instead. Safari 26's H.264 encoder writes at least a
+ *      set number of bits per pixel per frame, whatever it is asked for
+ *      (measured on a Mac and an iPhone, December 2026), so a correction that
+ *      only lowers the bitrate writes the same file. `planVideo` then takes
+ *      what the encoder wrote as that floor and runs one more pass at the
+ *      largest frame it fits.
  */
 import { resolveFormat, throwIfAborted } from './host.js';
 
 /** Short-edge heights the resolution steps down through to meet a target. */
 const LADDER = [2160, 1440, 1080, 720, 540, 480, 360];
+/**
+ * One rung under the ladder, only for an encoder with a floor: at 360p30
+ * Safari 26 wrote at least 0.24–0.26 Mbps, more than a 6 minute clip's 10 MB
+ * budget leaves the picture (about 0.15 Mbps). 426x240 is the usual rung
+ * under 360p on streaming ladders (a choice, not a measurement).
+ */
+const FLOOR_RUNGS = [240];
+/**
+ * A floor measured at one frame is assumed this much higher per pixel at a
+ * smaller one. Safari on a Mac wrote 7% more per pixel at 360p than at 720p
+ * (0.034 against 0.032 bits); on iOS 26, 21% less. 10% covers the Mac.
+ */
+const FLOOR_ROOM = 1.1;
 /**
  * Bits per pixel per frame below which H.264 starts to look blocky; a step
  * down the ladder looks better than going under it.
@@ -69,7 +89,10 @@ const AUDIO_SHARE = 1 / 8;
 const MIN_VIDEO_BITRATE = 100_000;
 /** Room left under a ceiling for MP4 overhead and a hardware encoder overshooting. */
 const MARGIN = 0.92;
-/** Encodes at most: the first, and one correction. */
+/**
+ * Encodes an honest encoder gets: the first, and one correction. An encoder
+ * found to have a floor gets one more, at a smaller frame (rule 6).
+ */
 const MAX_PASSES = 2;
 
 /**
@@ -80,12 +103,19 @@ const MAX_PASSES = 2;
  * (1 = spot on); `planVideo` passes it after a pass that missed, so the next
  * plan asks for proportionally fewer bits.
  *
+ * `floor` is the bits per pixel per frame the encoder would not go under
+ * (0 = none; `planVideo` measures it, rule 6). With a floor, estimates
+ * count it, the 240p rung opens, and a plan the source's size binds steps
+ * the frame down instead of keeping the source. With 0 the plan is the same
+ * as without the argument.
+ *
  * @param {object} source See `VideoSource` in types/plan.d.ts.
  * @param {object} recipe See `VideoRecipe`; its first codec is the one planned for.
  * @param {number} [overshoot]
+ * @param {number} [floor]
  * @returns {object | null} See `VideoSettings`.
  */
-export function fitVideo(source, recipe, overshoot = 1) {
+export function fitVideo(source, recipe, overshoot = 1, floor = 0) {
   const { originalSize = 0, durationMs, hasAudio } = source;
   const codec = recipe.codecs[0] ?? 'h264';
   const cost = CODEC_COST[codec] ?? 1;
@@ -98,34 +128,46 @@ export function fitVideo(source, recipe, overshoot = 1) {
   // A sound track the host copies as is costs exactly its own bitrate: it
   // can't step down to the tight rate, only be re-encoded instead.
   const copiedAudio = source.audioBitrate > 0 ? source.audioBitrate : 0;
-  const bytesAt = (videoBitrate, audioBitrate) =>
-    Math.ceil(((videoBitrate + audioBitrate) * seconds * overshoot) / 8);
+  // The floor's bitrate at `size` and `rate`: real bits, so not priced by `overshoot`.
+  const floorBitrate = ({ width, height }, rate) => floor * FLOOR_ROOM * width * height * rate;
+  const bytesAt = (size, rate, videoBitrate, audioBitrate) =>
+    Math.ceil(((Math.max(videoBitrate, floorBitrate(size, rate) / overshoot) + audioBitrate) * seconds * overshoot) / 8);
+  const fits = (plan) => plan.bytes <= ceiling * MARGIN;
 
-  // The quality plan: the source's own size (capped), at `quality`'s bits.
   const full = scaled(source, recipe.maxLongEdge);
   const fps = Math.min(source.fps, recipe.maxFps ?? Infinity);
   const audioBitrate = audible ? copiedAudio || AUDIO_BITRATE : 0;
   const copyAudio = audible && copiedAudio > 0;
-  // An encoder that overshot is asked for proportionally fewer bits, so what
-  // it really writes lands on the look `quality` asks for. (Chrome on Android
-  // wrote 60 fps phone clips at about twice the bitrate asked, on real Pixels
-  // and Galaxys: without this the correction pass priced itself out and kept
-  // the source.)
-  const videoBitrate = Math.max(MIN_VIDEO_BITRATE, Math.round(qualityBitrate(full, fps, quality * cost) / overshoot));
-  const bytes = bytesAt(videoBitrate, audioBitrate);
-  const settings = (size, rate, video, audio, copy, estimate) => ({
+  const settings = (size, rate, video, audio, copy) => ({
     codec,
     ...size,
     fps: rate,
     videoBitrate: video,
     audioBitrate: audio,
     copyAudio: copy,
-    bytes: estimate,
+    bytes: bytesAt(size, rate, video, audio),
   });
-  if (bytes <= ceiling * MARGIN) return settings(full, fps, videoBitrate, audioBitrate, copyAudio, bytes);
+  // The quality plan at `size`, at `quality`'s bits. An encoder that
+  // overshot is asked for proportionally fewer bits, so what it really
+  // writes lands on the look `quality` asks for. (Chrome on Android wrote 60
+  // fps phone clips at about twice the bitrate asked, on real Pixels and
+  // Galaxys: without this the correction pass priced itself out and kept
+  // the source.)
+  const byQuality = (size) =>
+    settings(size, fps, Math.max(MIN_VIDEO_BITRATE, Math.round(qualityBitrate(size, fps, quality * cost) / overshoot)), audioBitrate, copyAudio);
 
-  // Only the source's own size binds: the source is the smallest honest answer.
-  if (target >= (originalSize || Infinity)) return null;
+  // The frames a smaller plan may step down to: the source's own short edge, then the ladder.
+  const shortEdge = Math.min(full.width, full.height);
+  const rungs = [shortEdge, ...LADDER.concat(floor ? FLOOR_RUNGS : []).filter((rung) => rung < shortEdge)];
+  const sizes = rungs.map((rung) => scaled(full, Infinity, rung));
+
+  const plan = byQuality(full);
+  if (fits(plan)) return plan;
+
+  // Only the source's own size binds: the source is the smallest honest
+  // answer, unless a floor kept the frame from getting any lighter (then
+  // the same look at the largest smaller frame that fits).
+  if (target >= (originalSize || Infinity)) return (floor && sizes.slice(1).map(byQuality).find(fits)) || null;
 
   // The target binds: turn its bytes into bits per second, audio first.
   const targetFps = Math.min(fps, TARGET_FRAME_RATE);
@@ -138,13 +180,13 @@ export function fitVideo(source, recipe, overshoot = 1) {
   const audio = !audible ? 0 : copy ? copiedAudio : reencodedAudio;
   const video = Math.max(MIN_VIDEO_BITRATE, Math.round(total - audio));
 
-  // The largest rung that still gets enough bits per pixel; the smallest otherwise.
-  const shortEdge = Math.min(full.width, full.height);
-  const rungs = [shortEdge, ...LADDER.filter((rung) => rung < shortEdge)];
-  const clean = (size) => video / (size.width * size.height * targetFps) >= MIN_BITS_PER_PIXEL * cost;
-  const sizes = rungs.map((rung) => scaled(full, Infinity, rung));
+  // The largest rung that still gets enough bits per pixel, and whose floor
+  // (if any) fits the picture's budget; the smallest otherwise.
+  const clean = (size) =>
+    video / (size.width * size.height * targetFps) >= MIN_BITS_PER_PIXEL * cost &&
+    floorBitrate(size, targetFps) <= video * overshoot;
   const size = sizes.find(clean) ?? sizes[sizes.length - 1]; // not `.at()`: Chrome 92+
-  return settings(size, targetFps, video, audio, copy, bytesAt(video, audio));
+  return settings(size, targetFps, video, audio, copy);
 }
 
 /**
@@ -168,14 +210,27 @@ export async function planVideo(host, recipe, { signal, onProgress } = {}) {
   let settings = fitVideo(source, planned);
   if (!settings) return keep(false);
   let overshoot = 1;
+  /** Bits per pixel per frame the pass before asked for and wrote. */
+  let before;
   for (let pass = 1; ; pass++) {
     throwIfAborted(signal);
-    const onPass = (fraction) => onProgress?.(Math.min(0.95, (pass - 1 + fraction) / MAX_PASSES));
+    // Each pass fills half of what is left (0–.5, .5–.75, .75–.875): never stalls or goes back.
+    const onPass = (fraction) => onProgress?.(1 - (2 - fraction) / 2 ** pass);
     const { result, bytes } = await host.encode(settings, { signal, onProgress: onPass });
     const fits = bytes <= ceiling;
+    const pixels = settings.width * settings.height * settings.fps;
+    const asked = settings.videoBitrate / pixels;
+    const wrote = ((bytes * 8000) / source.durationMs - settings.audioBitrate) / pixels;
+    // The correction asked for fewer bits per pixel, and the encoder wrote
+    // nearer what it wrote before than what an honest one would have: a
+    // floor (rule 6). One more pass at a smaller frame, if there is one.
+    const floored = !fits && pass === MAX_PASSES && asked < before.asked &&
+      wrote > (before.wrote + (asked * before.wrote) / before.asked) / 2;
+    const smaller = floored ? fitVideo(source, planned, overshoot, wrote) : null;
+    const again = smaller && smaller.width * smaller.height * smaller.fps < pixels ? smaller : null;
     // No more passes, or none would help: the plan itself (at the floor
     // bitrate) already expected to miss.
-    const last = pass === MAX_PASSES || settings.bytes > ceiling;
+    const last = !again && (pass >= MAX_PASSES || settings.bytes > ceiling);
     // A last miss that still beats the source is the smallest file there is:
     // give it, and say so, rather than nothing.
     if (fits || (last && bytes < original)) {
@@ -183,8 +238,9 @@ export async function planVideo(host, recipe, { signal, onProgress } = {}) {
     }
     await host.discard?.(result);
     if (last) return keep(ceiling < original);
-    overshoot *= bytes / settings.bytes;
-    settings = fitVideo(source, planned, overshoot);
+    before = { asked, wrote };
+    // The floor pass keeps the overshoot from before: pass 2's miss was the floor, not an overshoot.
+    settings = again ?? fitVideo(source, planned, (overshoot *= bytes / settings.bytes));
     if (!settings) return keep(false);
   }
 }

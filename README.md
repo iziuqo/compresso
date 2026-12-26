@@ -171,8 +171,8 @@ pool and the planner, is in the [package README](packages/compresso/README.md).
 ## Video in the browser
 
 **Beta, on the `next` channel** (`npm i compresso.js@next mediabunny`). `compresso.js/video`
-makes a clip fit a size limit with WebCodecs, in at most two encodes, never bigger than the source,
-with no server. Try it at [compresso.izaias.xyz/video](https://compresso.izaias.xyz/video/).
+makes a clip fit a size limit with WebCodecs, in two encodes at most (three on an encoder
+with a bitrate floor, such as Safari 26's), never bigger than the source, with no server. Try it at [compresso.izaias.xyz/video](https://compresso.izaias.xyz/video/).
 
 ```js
 import { canCompressVideo, compressVideo } from 'compresso.js/video';

@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const MB = 1024 * 1024;
-/** The fault the fake encoder has: none, a runaway bitrate, or no picture. */
+/** The fault the fake encoder has: none, a runaway bitrate, a bitrate floor (Safari 26) or no picture. */
 let fault;
 /** Whether the fake's two-second test encode runs away too (as on iOS 16.4–17.x). */
 let testEncodeRunsAway;
@@ -19,6 +19,8 @@ let made;
 /** The source's sound track (null: none), and the sound option each conversion got. */
 let sound;
 let soundOptions;
+/** The frame height each conversion was asked for. */
+let heights;
 
 /** A fake MP4 of `bytes` bytes holding `packets` video packets over `seconds`. */
 function fakeMp4(bytes, packets, seconds) {
@@ -66,7 +68,11 @@ vi.mock('mediabunny', () => {
         isValid: true, discardedTracks: [],
         async execute() {
           const planned = Math.ceil((video.quality?.bitrate ?? 0) * 10 / 8);
+          heights.push(video.height);
+          // The floor: 0.25 bits per pixel per frame, near the 0.21 iOS 26 wrote for a 1080p30 clip, so this 16 MB one would grow.
+          const floored = Math.ceil((0.25 * (video.width ?? 1920) * (video.height ?? 1080) * 30 * 10) / 8);
           output.target.buffer = fault === 'runaway' ? fakeMp4(planned * 21 + 3, 300, 10)
+            : fault === 'floor' ? fakeMp4(Math.max(planned, floored) + 7, 300, 10)
             : fault === 'no-picture' ? fakeMp4(202_097, 0, 10)
             : fakeMp4(planned + 5, 300, 10);
           output.state = 'finalized';
@@ -94,6 +100,7 @@ beforeEach(() => {
   made = [];
   sound = null;
   soundOptions = [];
+  heights = [];
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -114,6 +121,15 @@ describe('compressVideo with a broken encoder', () => {
     const error = await compressVideo(source()).catch((e) => e);
     expect(error.message).toMatch(/made no picture; the file may be damaged/);
     expect(error.reason).toBeUndefined();
+  });
+
+  it('steps the frame down for an encoder with a bitrate floor, instead of keeping the source', async () => {
+    const { compressVideo } = await load();
+    fault = 'floor';
+    const result = await compressVideo(source());
+    expect(heights).toEqual([1080, 1080, 720]);
+    expect(result.kept).toBe(false);
+    expect(result.size).toBeLessThan(16 * MB);
   });
 
   it('never rejects an honest encoder for size alone: the planner corrects it', async () => {

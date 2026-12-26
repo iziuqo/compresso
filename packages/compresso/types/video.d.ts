@@ -79,7 +79,7 @@ export interface CompressVideoOptions {
   storage?: 'auto' | 'memory' | 'disk';
   /** Cancels the job; it then rejects with an `AbortError`. */
   signal?: AbortSignal;
-  /** Progress, 0–1, across both passes when a second runs; it ends at 1. */
+  /** Progress, 0–1, across every pass that runs (up to three); it never goes back and ends at 1. */
   onProgress?: (progress: number) => void;
 }
 

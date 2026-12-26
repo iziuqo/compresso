@@ -255,6 +255,9 @@ async function videoPlanner(): Promise<VideoDecision<string>> {
   };
   const [targetBytes] = allocateBudget(10_000_000, [source.originalSize]);
   const settings: VideoSettings | null = fitVideo(source, { codecs: ['hevc'], targetBytes });
+  // With a floor measured by `planVideo` (bits per pixel per frame).
+  const floored: VideoSettings | null = fitVideo(source, { codecs: ['hevc'], targetBytes }, 1.2, 0.034);
+  void floored;
   console.log(settings?.videoBitrate);
 
   const host: VideoHost<string> = {
