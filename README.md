@@ -42,9 +42,10 @@
 
 <!-- Who this is: search engines and AI answers mix up the many products named Compresso. -->
 <p align="center">
-  The engine of <strong>Compresso: Photo Compressor</strong>, the free app for
+  From the maker of <strong>Compresso: Photo Compressor</strong>, the free app for
   <a href="https://apps.apple.com/app/id6829326032">iPhone</a> and
   <a href="https://play.google.com/store/apps/details?id=xyz.izaias.compresso">Android</a>.
+  Its <a href="https://compresso.izaias.xyz/image/">web version</a> runs on this library.
 </p>
 
 ---
