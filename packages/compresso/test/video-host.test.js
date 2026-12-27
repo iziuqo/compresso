@@ -23,6 +23,10 @@ let soundOptions;
 let heights;
 /** Whether the `decoder-once` fault has failed its one conversion yet. */
 let decoderFailed;
+/** The `hardwareAcceleration` hint each conversion was given. */
+let hints;
+/** Called by the `software-aborts` fault as its software retry starts: the user cancels then. */
+let onSoftwareRetry;
 
 /** A fake MP4 of `bytes` bytes holding `packets` video packets over `seconds`. */
 function fakeMp4(bytes, packets, seconds) {
@@ -66,12 +70,17 @@ vi.mock('mediabunny', () => {
   const Conversion = {
     async init({ output, video, audio }) {
       soundOptions.push(audio);
+      hints.push(video.hardwareAcceleration);
       return {
         isValid: true, discardedTracks: [],
         async execute() {
           // Firefox on Windows: its decoder fails with an EncodingError, once or every time.
           this.onProgress?.(0); // as Mediabunny does when a conversion starts
-          if (fault === 'decoder' || (fault === 'decoder-once' && !decoderFailed)) {
+          // Firefox on Windows: its encoder fails on the hardware path; `software-broken` has no software path either.
+          const software = video.hardwareAcceleration === 'prefer-software';
+          if (fault === 'software-broken' && software) throw new Error('no software encoder');
+          if (fault === 'software-aborts' && software) { onSoftwareRetry(); throw new Error('cancelled'); }
+          if (fault === 'decoder' || (fault === 'decoder-once' && !decoderFailed) || (['encoder', 'software-broken', 'software-aborts'].includes(fault) && !software)) {
             this.onProgress?.(0.4); // it fails midway
             decoderFailed = true;
             throw Object.assign(new Error('The given encoding is not supported.'), { name: 'EncodingError' });
@@ -109,6 +118,7 @@ beforeEach(() => {
   made = [];
   sound = null;
   soundOptions = [];
+  hints = [];
   heights = [];
   decoderFailed = false;
 });
@@ -148,8 +158,33 @@ describe('compressVideo with a broken encoder', () => {
     const seen = [];
     const result = await compressVideo(source(), { onProgress: (p) => seen.push(p) });
     expect(seen).toEqual([...seen].sort((x, y) => x - y)); // the retry never moves progress back
-    expect(soundOptions).toHaveLength(2); // one conversion each: the failed try, then the one that worked
+    expect(hints).toEqual([undefined, 'prefer-software']); // one conversion each: the failed try, then software
     expect(result.kept).toBe(false);
+  });
+
+  it('runs the retry on software codecs, which the encoder fault needs', async () => {
+    const { compressVideo } = await load();
+    fault = 'encoder';
+    const result = await compressVideo(source());
+    expect(hints).toEqual([undefined, 'prefer-software']);
+    expect(result.kept).toBe(false);
+  });
+
+  it('rejects as aborted, not with the codec error, when the user cancels during the retry', async () => {
+    const { compressVideo } = await load();
+    fault = 'software-aborts';
+    const controller = new AbortController();
+    onSoftwareRetry = () => controller.abort();
+    const error = await compressVideo(source(), { signal: controller.signal }).catch((e) => e);
+    expect(error.name).toBe('AbortError');
+  });
+
+  it('rejects with the first error when the software retry fails too', async () => {
+    const { compressVideo } = await load();
+    fault = 'software-broken';
+    const error = await compressVideo(source()).catch((e) => e);
+    expect(error.name).toBe('EncodingError');
+    expect(hints).toEqual([undefined, 'prefer-software']);
   });
 
   it('rejects when the codec fails twice', async () => {

@@ -27,17 +27,15 @@
  * 16.4), as measured on real iPhones. `canCompressVideo` runs a two-second
  * test encode once a page and reports such a browser as `'no-encoder'`, and
  * every finished encode is read back: an output without a picture is deleted
- * and the job rejects (only browsers that passed the test encode get this
- * far, so the file is to blame). One that is merely bigger than planned is
- * the planner's to correct, or it keeps the source. A broken file is never
- * returned.
+ * and the job rejects (the browser passed the test encode, so the file is to
+ * blame). One merely bigger than planned is the planner's to correct, or it
+ * keeps the source. A broken file is never returned.
  *
- * Big files: the source is read in place, a slice at a time, never
- * loaded whole. The output goes to memory for a small source, and for a big
- * one to the origin private file system (OPFS), so a 1 GB clip never holds
- * its MP4 in RAM. Both keep "fast start" (the index first, so a player can
- * begin before the end arrives): memory by writing the index last into the
- * front, disk by reserving room for it up front.
+ * Big files: the source is read a slice at a time, never loaded whole. The
+ * output goes to memory for a small source and to the origin private file
+ * system (OPFS) for a big one, so a 1 GB clip never holds its MP4 in RAM.
+ * Both keep "fast start" (the index first, so a player can begin early):
+ * memory writes it last into the front, disk reserves room.
  */
 import { throwIfAborted } from './host.js';
 import { planVideo } from './plan.js';
@@ -57,7 +55,7 @@ const DEFAULT_CODECS = ['h264'];
  * both sides.
  */
 const RUNAWAY = 4;
-/** The test encode: 2 s of 720p at 30 fps, asked for 1 Mbps, the size the faults above were measured at. */
+/** The test encode: 2 s of 720p30 at 1 Mbps, where the faults above were measured. */
 const TEST_ENCODE = { width: 1280, height: 720, fps: 30, frames: 60, bitrate: 1_000_000 };
 /** Packets read to estimate a track's frame rate and bitrate. */
 const STATS_PACKETS = 300;
@@ -68,9 +66,8 @@ const DISK_THRESHOLD = 128 * MB;
 /** The OPFS folder disk outputs are written to. */
 const DISK_FOLDER = 'compresso.js-video';
 /**
- * Disk outputs older than this are left over from earlier pages and are
- * deleted. A day, not "any not made here", so another open tab's file is
- * never deleted while that tab still uploads it.
+ * Disk outputs older than this are leftovers and are deleted: a day, not "any
+ * not made here", so another open tab's upload is never deleted.
  */
 const DISK_LEFTOVER_AGE_MS = 24 * 60 * 60 * 1000;
 
@@ -245,24 +242,24 @@ async function browserHost(mb, input, source, preferred, withAudio, storage) {
   /**
    * One Mediabunny conversion of the source to MP4, with `video` and `audio`
    * as Mediabunny's track options, into memory or a new OPFS file, tried once
-   * more when the browser's codec fails with an `EncodingError` midway:
-   * Firefox 162 on Windows did that 2 times in 15 jobs on clips of 10 s and
-   * longer (its video decoder, by the stack), and the same job passed when
-   * run again. A second failure is real and rejects.
+   * more on software codecs after an `EncodingError` (Firefox 162 on Windows
+   * hit one in its decoder, and one in its encoder that recurred on the same
+   * settings). If that fails too, the first error rejects.
    */
   async function convert(videoOptions, audioOptions, { signal, onProgress } = {}) {
-    // The retry starts again from 0: report only what passes the furthest point yet.
+    // The retry restarts at 0: report only progress past the furthest yet.
     let furthest = 0;
     const options = { signal, onProgress: (f) => f > furthest && onProgress?.((furthest = f)) };
     try {
       return await convertOnce(videoOptions, audioOptions, options);
     } catch (error) {
       if (error?.name !== 'EncodingError') throw error;
-      return convertOnce(videoOptions, audioOptions, options);
+      return convertOnce({ ...videoOptions, hardwareAcceleration: 'prefer-software' }, audioOptions, options)
+        .catch((again) => { throw signal?.aborted ? again : error; });
     }
   }
 
-  /** `convert` without the retry: a fresh conversion, so a fresh decoder and encoder. */
+  /** `convert` without the retry: a fresh conversion, decoder and encoder. */
   async function convertOnce(videoOptions, audioOptions, { signal, onProgress } = {}) {
     const sink = await openSink(mb, folder);
     const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: sink.fastStart }), target: sink.target });

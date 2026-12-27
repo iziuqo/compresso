@@ -6,6 +6,13 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ## [Unreleased]
 
+### Fixed
+- **The `EncodingError` retry in `compressVideo` runs on software codecs.**
+  Firefox 162 on Windows also failed once in its video encoder (4K60 to
+  2560x1440), and a retry on the same settings failed the same way. The
+  retry now asks for `hardwareAcceleration: 'prefer-software'`; if that
+  fails too, the first error rejects.
+
 ### Documentation
 
 - Both READMEs say compresso.js comes from the maker of Compresso: Photo
