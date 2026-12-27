@@ -12,7 +12,9 @@ Small image optimizer that runs entirely in the browser, with no runtime depende
 
 [Website](https://compresso.izaias.xyz) · [Live demo](https://compresso.izaias.xyz/image/) · [Video demo](https://compresso.izaias.xyz/video/) · [Documentation](https://compresso.izaias.xyz/docs) · [FAQ](https://compresso.izaias.xyz/en/faq/) · [Compare](https://compresso.izaias.xyz/en/compare/) · [GitHub](https://github.com/iziuqo/compresso)
 
-<!-- The same compressor as a free phone app. npm needs absolute image URLs. -->
+<!-- Who this is: search engines and AI answers mix up the many products named Compresso. npm needs absolute image URLs. -->
+From the maker of **Compresso: Photo Compressor**, the free app for iPhone and Android. Its [web version](https://compresso.izaias.xyz/image/) runs on this library.
+
 <a href="https://apps.apple.com/app/id6829326032"><img src="https://raw.githubusercontent.com/iziuqo/compresso/main/.github/assets/app-store-badge.svg" alt="Download on the App Store" height="40" /></a>
 <a href="https://play.google.com/store/apps/details?id=xyz.izaias.compresso"><img src="https://raw.githubusercontent.com/iziuqo/compresso/main/.github/assets/google-play-badge.png" alt="Get it on Google Play" height="40" /></a>
 
@@ -143,7 +145,7 @@ except in Safari, which decodes it itself.
 
 `undefined` or `null` for any option means its default, on the main thread and in the pool alike. A value that would break the output, such as `maxWidth: 0` or `quality: 'high'`, rejects with a `TypeError` naming the option, the value and what it accepts, with `code: 'invalid-option'` ([RFC 0002](https://github.com/iziuqo/compresso/blob/main/rfcs/0002-one-place-that-reads-options.md)).
 
-¹ Original resolution is kept by default. The one exception: when neither `maxWidth` nor `maxHeight` is set **and** the browser can't encode WebP/AVIF (auto-format falls back to JPEG — e.g. Safari), output is capped to a **2048px long edge**, because a full-resolution JPEG re-encode could otherwise grow larger than the original. The cap never takes the short edge below 720px for shapes up to 32:1, so a long screenshot or a panorama stays readable. Browsers with a modern format keep the original dimensions. Set either axis to constrain it yourself, or pass `maxWidth: Infinity` to never cap. In every case output stays inside what can really be made: each format's edge limit (WebP holds 16,383px, and every format stays within 32,767px, the most every engine's canvas holds) and the canvas the browser really gives (an iPhone on iOS 17 holds about 16.7 MP, so a 24 MP photo comes back at about 12 MP there). `width` and `height` always report what was encoded.
+¹ Original resolution is kept by default. The one exception: when neither `maxWidth` nor `maxHeight` is set **and** the browser can't encode WebP/AVIF (auto-format falls back to JPEG — e.g. Safari), output is capped to a **2048px long edge**, because a full-resolution JPEG re-encode could otherwise grow larger than the original. The cap never takes the short edge below 720px for shapes up to 32:1, so a long screenshot or a panorama stays readable. Set either axis to constrain it yourself, or pass `maxWidth: Infinity` to never cap. In every case output stays inside what can really be made: each format's edge limit (WebP holds 16,383px, and every format stays within 32,767px, the most every engine's canvas holds) and the canvas the browser really gives (about 16.7 MP on an iPhone with iOS 17, so a 24 MP photo comes back at about 12 MP there). `width` and `height` always report what was encoded.
 
 ² **Lossy output (JPEG/WebP/AVIF) is never larger than the source** with `format: 'auto'`, or in a format the source is already in, regardless of `maxSizeMB`. An explicit conversion is always honoured, and a negative `savings` shows it grew. PNG output is exempt, since it's lossless and ignores quality. Every result says what happened: `format` and `mimeType` name what the bytes really are, `kept` is `true` when the source itself came back, and `reason` says why a result isn't what was asked (`'not-smaller'`, `'unsupported-format'`, `'animated'` for an animated GIF, APNG or WebP File or Blob, or `'vector'` for an SVG one, both of which always come back untouched), or is `null`.
 
@@ -443,22 +445,21 @@ if (support.supported) {
 H.264 is the default, since every player and upload form takes it; pass `codecs: ['av1', 'h264']`
 to prefer a smaller codec where the browser encodes it. AAC sound is copied as is and the plan
 budgets for its bitrate, unless `maxSizeMB` leaves it too little room: then it is re-encoded
-at 96 or 64 kbps where the browser can; other sound (Opus, MP3) becomes AAC where the browser encodes AAC and can decode it, since
-only AAC plays in every MP4 player, and is copied where it doesn't (Firefox, Linux Chromium);
+at 96 or 64 kbps where the browser can; other sound (Opus, MP3) becomes AAC where the browser can,
+since only AAC plays in every MP4 player, and is copied elsewhere (Firefox, Linux Chromium);
 `audio: false` drops it. As with photos, the result is never bigger than the source, and
 `missedTarget` says when `maxSizeMB` was out of reach. On Safari 26, `width` and `height` can
 come back smaller even without `maxSizeMB`: its encoder's floor leaves no other way to shrink. `canCompressVideo()` never rejects: without
 WebCodecs, a working encoder or Mediabunny, it says why in `reason`. Working is tested: the first
 call runs a two-second test encode, and a browser whose encoder ignores its bitrate (Safari on
-iOS 16.4–17.x) gets `'no-encoder'`. Every output is also read back, so a file with no picture is
-never returned: the job rejects instead (the file is damaged). Without a size target, the
+iOS 16.4–17.x) gets `'no-encoder'`. Every output is read back: one with no picture rejects the
+job. Without a size target, the
 bitrate is about 6 Mbps for 1080p at 30 fps and grows slower than pixels and frames, so a phone's
-1080p60 or 4K clip shrinks too. The entry is about 3 KB of its own (Mediabunny, which does the reading and writing, is the app's own install).
+1080p60 or 4K clip shrinks too. The entry is about 3 KB of its own; Mediabunny, which reads and
+writes the files, is the app's install.
 
-Big clips are fine: the source is read a slice at a time, never loaded whole, and for a source
-over 128 MB the output streams to the origin private file system (OPFS) instead of memory, still
-with its index first so players can start before the end arrives. `storage: 'memory'` or
-`storage: 'disk'` picks one yourself; a disk result reads from disk and is cleared a day later.
+Big clips are fine: the source is read a slice at a time, and for a source over 128 MB the
+output streams to the origin private file system (OPFS), index first so players start early. `storage: 'memory'` or `'disk'` picks one; a disk result is cleared a day later.
 
 Phone clips come out the way they went in: a portrait clip stays portrait and the same way up, a
 variable frame rate stays in time (a size target caps it at 30 fps), and any size works, scaled in

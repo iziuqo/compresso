@@ -40,6 +40,14 @@
   <a href="#why-this-exists">Why this exists</a>
 </p>
 
+<!-- Who this is: search engines and AI answers mix up the many products named Compresso. -->
+<p align="center">
+  From the maker of <strong>Compresso: Photo Compressor</strong>, the free app for
+  <a href="https://apps.apple.com/app/id6829326032">iPhone</a> and
+  <a href="https://play.google.com/store/apps/details?id=xyz.izaias.compresso">Android</a>.
+  Its <a href="https://compresso.izaias.xyz/image/">web version</a> runs on this library.
+</p>
+
 ---
 
 The form takes 2 MB. The phone took 11.3 MB. So the form says **“File too large”**, and what
@@ -256,10 +264,10 @@ to resize, convert or compress their documents themselves, often on a phone. His
 [externalized processing](https://github.com/iziuqo/compresso/blob/main/_articles/%5BIzaias%5D%20Cognitive%20Distance%20in%20Document%20Submission%20Systems.pdf).
 
 compresso.js is the fix that came out of it: the form does that work itself, before the upload.
-The same library now runs the free [iPhone](https://apps.apple.com/app/id6829326032) and
-[Android](https://play.google.com/store/apps/details?id=xyz.izaias.compresso) apps and the
-[web app](https://compresso.izaias.xyz/image/), so the photos in this 31-second film were made
-lighter by the code in this repo.
+The [web app](https://compresso.izaias.xyz/image/) runs on this library, and the free
+[iPhone](https://apps.apple.com/app/id6829326032) and
+[Android](https://play.google.com/store/apps/details?id=xyz.izaias.compresso) apps follow the same
+compression rules. This 31-second film shows them at work.
 
 <!-- GitHub can't embed YouTube, so the poster links to the film. -->
 <p align="center">
