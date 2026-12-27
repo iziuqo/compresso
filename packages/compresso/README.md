@@ -12,7 +12,9 @@ Small image optimizer that runs entirely in the browser, with no runtime depende
 
 [Website](https://compresso.izaias.xyz) · [Live demo](https://compresso.izaias.xyz/image/) · [Video demo](https://compresso.izaias.xyz/video/) · [Documentation](https://compresso.izaias.xyz/docs) · [FAQ](https://compresso.izaias.xyz/en/faq/) · [Compare](https://compresso.izaias.xyz/en/compare/) · [GitHub](https://github.com/iziuqo/compresso)
 
-<!-- The same compressor as a free phone app. npm needs absolute image URLs. -->
+<!-- Who this is: search engines and AI answers mix up the many products named Compresso. npm needs absolute image URLs. -->
+From the maker of **Compresso: Photo Compressor**, the free app for iPhone and Android. Its [web version](https://compresso.izaias.xyz/image/) runs on this library.
+
 <a href="https://apps.apple.com/app/id6829326032"><img src="https://raw.githubusercontent.com/iziuqo/compresso/main/.github/assets/app-store-badge.svg" alt="Download on the App Store" height="40" /></a>
 <a href="https://play.google.com/store/apps/details?id=xyz.izaias.compresso"><img src="https://raw.githubusercontent.com/iziuqo/compresso/main/.github/assets/google-play-badge.png" alt="Get it on Google Play" height="40" /></a>
 

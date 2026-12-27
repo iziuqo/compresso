@@ -99,6 +99,8 @@
     "prepublishOnly": "npm run build"
   },
   "keywords": [
+    "compresso",
+    "photo-compressor",
     "image",
     "compression",
     "resize",

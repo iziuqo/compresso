@@ -6,6 +6,13 @@ All notable changes to `compresso.js` are documented here. The format is based o
 
 ## [Unreleased]
 
+### Documentation
+
+- Both READMEs say compresso.js comes from the maker of Compresso: Photo
+  Compressor, the free iPhone and Android app, whose web version runs on it.
+  npm gains the `compresso` and `photo-compressor` keywords, so searches for
+  the app find the library too.
+
 ## [1.1.0-beta.7] — 2026-12-26
 
 ### Fixed
