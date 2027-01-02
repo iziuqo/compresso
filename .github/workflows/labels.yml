@@ -1,0 +1,60 @@
+# Syncs this repository's labels from .github/labels.yml, so labels live in
+# code and change only through a reviewed pull request.
+#
+# What it does: for each label in the file, updates its colour and description
+# (or creates it when it is missing). It never deletes a label: a label on
+# GitHub that the file no longer lists is only reported as a warning, because
+# deleting one strips it from every issue and pull request.
+#
+# Runs when the file or this workflow changes on main, and by hand from the
+# Actions tab ("Labels" > Run workflow), for example after someone edited a
+# label in the web UI.
+name: Labels
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/labels.yml', '.github/workflows/labels.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read # read .github/labels.yml
+  issues: write # create and edit labels
+
+concurrency:
+  group: labels
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Create or update each label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          # yq (preinstalled on GitHub's Ubuntu runners) turns the file into
+          # one "name<TAB>color<TAB>description" line per label.
+          yq -r '.[] | [.name, .color, .description] | @tsv' .github/labels.yml > wanted.tsv
+          gh api --paginate "repos/$REPO/labels?per_page=100" --jq '.[].name' > existing.txt
+
+          while IFS=$'\t' read -r name color description; do
+            encoded=$(jq -rn --arg n "$name" '$n | @uri')
+            if grep -qxF -- "$name" existing.txt; then
+              gh api -X PATCH "repos/$REPO/labels/$encoded" -f color="$color" -f description="$description" > /dev/null
+              echo "updated: $name"
+            else
+              gh api -X POST "repos/$REPO/labels" -f name="$name" -f color="$color" -f description="$description" > /dev/null
+              echo "created: $name"
+            fi
+          done < wanted.tsv
+
+          # Labels on GitHub that the file doesn't list: reported, never deleted.
+          cut -f1 wanted.tsv | sort > wanted-names.txt
+          sort existing.txt | comm -23 - wanted-names.txt | while read -r extra; do
+            echo "::warning::label \"$extra\" is on GitHub but not in .github/labels.yml"
+          done

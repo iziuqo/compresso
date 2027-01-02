@@ -65,7 +65,8 @@ Baselines are milliseconds on one kind of machine, so record them on the
 runner the nightly uses, not on a laptop:
 
 1. Actions → Nightly → Run workflow, with **record new speed baselines** ticked.
-2. Download the run's `speed-baselines` artifact into `speed-baselines/` here.
+2. Download the run's `speed-baselines` artifact into `speed-baselines/` here
+   (each file is also a notice on the run, to copy when downloading isn't possible).
 3. Commit it in a pull request that says why the baselines moved (a slower
    case is a regression to fix first, not a baseline to raise).
 
