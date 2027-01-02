@@ -1,0 +1,67 @@
+# Every label of this repository: the single source of truth, synced to
+# GitHub by .github/workflows/labels.yml when this file changes on main.
+#
+# Why as code: labels made by hand drift between the repositories that share
+# the roadmap, and a rename in the web UI leaves no trace. Edit here, in a pull
+# request, never in the GitHub UI.
+#
+# The sync creates and updates labels; it never deletes one, because deleting a
+# label strips it from every issue and pull request. To retire a label, remove
+# it here, then delete it in the UI once nothing uses it (the sync run lists
+# labels that exist on GitHub but not in this file).
+#
+# color is six hex digits without '#'. Keep the list sorted by name.
+- name: "bug"
+  color: "d73a4a"
+  description: "Something isn't working"
+- name: "dependencies"
+  color: "0366d6"
+  description: "Pull requests that update a dependency file"
+- name: "documentation"
+  color: "0075ca"
+  description: "Improvements or additions to documentation"
+- name: "duplicate"
+  color: "cfd3d7"
+  description: "This issue or pull request already exists"
+- name: "enhancement"
+  color: "a2eeef"
+  description: "New feature or request"
+- name: "epic"
+  color: "6e7781"
+  description: "Parent issue that groups stories"
+- name: "github_actions"
+  color: "000000"
+  description: "Pull requests that update GitHub Actions code"
+- name: "good first issue"
+  color: "7057ff"
+  description: "Good for newcomers"
+- name: "help wanted"
+  color: "008672"
+  description: "Extra attention is needed"
+- name: "invalid"
+  color: "e4e669"
+  description: "This doesn't seem right"
+- name: "javascript"
+  color: "168700"
+  description: "Pull requests that update javascript code"
+- name: "needs: owner"
+  color: "fbca04"
+  description: "Needs a click or a decision from an account owner"
+- name: "npm"
+  color: "d0d7de"
+  description: "compresso.js package"
+- name: "question"
+  color: "d876e3"
+  description: "Further information is requested"
+- name: "track: library"
+  color: "1baf7a"
+  description: "compresso.js + npm"
+- name: "track: open source"
+  color: "008300"
+  description: "Open source"
+- name: "web"
+  color: "d0d7de"
+  description: "Website or web app"
+- name: "wontfix"
+  color: "ffffff"
+  description: "This will not be worked on"
