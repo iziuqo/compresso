@@ -16,8 +16,6 @@ on:
     branches: [main]
     paths: ['.github/labels.yml', '.github/workflows/labels.yml']
   workflow_dispatch:
-  pull_request: # TEMPORARY: proves the sync on this PR; removed before merge
-    paths: ['.github/labels.yml', '.github/workflows/labels.yml']
 
 permissions:
   contents: read # read .github/labels.yml
