@@ -54,15 +54,19 @@ draws large photo-like images on the device.
 The four benchmark cases that pass in every engine (`landscape.jpg`,
 `transparent-graphic.png`, `screenshot.png`, `already-optimized.webp`) are
 also speed budgets. `.github/workflows/nightly.yml` runs them every night with
-`npm run test:lib:speed`: each case runs five times, and the night fails when
-the median is more than 25% over that browser's baseline in
+`npm run test:lib:speed`: each case runs five times, each run right after a
+fixed reference task (encode and decode one generated JPEG with the browser's
+own canvas, no compresso.js code). A case's cost is its median time divided by
+the reference's median time, so a slow or busy CI machine slows both and
+cancels out, while a slower `compress()` still raises the cost. The night fails
+when a cost is more than 25% over that browser's baseline in
 `speed-baselines/<browser>.json` (`chromium`, `firefox`, `webkit`), or when a
 case has no baseline. The nightly is not part of `ci-ok`, so it never blocks a
 pull request. `support/speed.js` holds the logic; without `COMPRESSO_SPEED` the
 cases run once, untimed, as before.
 
-Baselines are milliseconds on one kind of machine, so record them on the
-runner the nightly uses, not on a laptop:
+Costs still depend a little on the kind of machine, so record baselines on
+the runner the nightly uses, not on a laptop:
 
 1. Actions → Nightly → Run workflow, with **record new speed baselines** ticked.
 2. Download the run's `speed-baselines` artifact into `speed-baselines/` here

@@ -1,7 +1,8 @@
 name: Nightly
 
 # Speed budgets: the benchmark corpus in Chromium, Firefox and WebKit, failing
-# when a case's median time is more than 25% over its committed baseline
+# when a case's cost (its median time over a reference task's, timed in the
+# same run so runner speed cancels out) is more than 25% over its committed baseline
 # (packages/compresso/test/browser/README.md, "Speed budgets"). Not part of
 # ci-ok, so a slow night never blocks a pull request. Run it by hand with
 # "record" ticked to measure new baselines on this runner; they come back as
